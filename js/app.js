@@ -375,7 +375,8 @@ async function init() {
     document.querySelectorAll('#units-filter .units-chip').forEach((x) => x.classList.toggle('active', x === b));
     applyUnitsSearch();
   }));
-  const syncTopbarH = () => { const t = document.querySelector('.dash-topbar'); if (t && t.offsetHeight) document.documentElement.style.setProperty('--topbar-h', t.offsetHeight + 'px'); };
+  const syncTopbarH = () => { const t = document.querySelector('.dash-topbar'); if (t && t.offsetHeight) document.documentElement.style.setProperty('--topbar-h', t.offsetHeight + 'px');
+    const b = document.querySelector('#bar-drivers'); if (b && b.offsetHeight) document.documentElement.style.setProperty('--drvbar-h', b.offsetHeight + 'px'); };
   window.addEventListener('resize', syncTopbarH);
   window.__syncTopbarH = syncTopbarH;
   setupManagerCodeChip();

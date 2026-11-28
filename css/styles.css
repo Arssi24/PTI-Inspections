@@ -1029,3 +1029,34 @@ body.modal-open { overflow: hidden; }
 .units-layout .unit-add-card { top: calc(var(--topbar-h, 64px) + 16px); }
 .units-filter { flex-wrap: nowrap; gap: 6px; }
 .units-chip { padding: 7px 11px; gap: 6px; white-space: nowrap; }
+
+/* Drivers & managers: compact cards, three to a row (two on tablets, one on phones) */
+#drivers-list, #managers-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
+#drivers-list .empty-state, #managers-list .empty-state, #drivers-list .driver-row-editing, #managers-list .driver-row-editing { grid-column: 1 / -1; }
+#drivers-list .driver-row, #managers-list .driver-row { padding: 10px 12px; gap: 10px; }
+#drivers-list .driver-avatar, #managers-list .driver-avatar { width: 34px; height: 34px; font-size: 14px; }
+#drivers-list .entry-unit, #managers-list .entry-unit { font-size: 14.5px; line-height: 1.25; }
+#drivers-list .driver-row .entry-meta, #managers-list .driver-row .entry-meta { display: flex; flex-direction: column; gap: 0; margin-top: 2px; font-size: 12px; }
+#drivers-list .entry-meta span, #managers-list .entry-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+#drivers-list .pti-status { font-size: 12px; margin-top: 1px; }
+#drivers-list .driver-assigned { font-size: 12px; margin-top: 2px; }
+#drivers-list .driver-count { min-width: 54px; padding: 5px 8px; margin: 0; border-radius: 10px; }
+#drivers-list .driver-count-num { font-size: 16px; }
+#drivers-list .driver-count-label { font-size: 9.5px; }
+@media (max-width: 1180px) { #drivers-list, #managers-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { #drivers-list, #managers-list { grid-template-columns: minmax(0, 1fr); } }
+#drivers-list .driver-row .entry-meta, #managers-list .driver-row .entry-meta { display: block; min-width: 0; }
+#drivers-list .driver-row-info, #managers-list .driver-row-info { overflow: hidden; }
+
+
+/* Inspections / Drop & Hook / Drivers: search + filter bars stay pinned under the top bar while scrolling */
+.insp-sticky { position: sticky; top: var(--topbar-h, 64px); z-index: 20; background: var(--bg); padding: 6px 0 2px; margin-bottom: 12px; }
+.insp-sticky .drivers-search { margin: 0 0 10px; }
+.insp-sticky .dash-filters { margin-bottom: 8px; }
+#bar-drivers { position: sticky; top: var(--topbar-h, 64px); z-index: 21; }
+#drivers-body .drivers-search { position: sticky; top: calc(var(--topbar-h, 64px) + var(--drvbar-h, 46px)); z-index: 20; background: var(--bg); padding: 8px 0 8px; margin: 0; }
+@media (max-width: 900px) {
+  .insp-sticky { position: static; }
+}
+.insp-sticky { padding-bottom: 14px; margin-bottom: 0; }
+.insp-sticky .dash-filters { margin-bottom: 0; }

@@ -370,6 +370,14 @@ async function init() {
   $('#btn-torch').addEventListener('click', toggleLiveTorch);
   $('#drivers-search').addEventListener('input', applyDriversSearch);
   $('#units-search').addEventListener('input', applyUnitsSearch);
+  document.querySelectorAll('#units-filter .units-chip').forEach((b) => b.addEventListener('click', () => {
+    unitsKind = b.dataset.ukind;
+    document.querySelectorAll('#units-filter .units-chip').forEach((x) => x.classList.toggle('active', x === b));
+    applyUnitsSearch();
+  }));
+  const syncTopbarH = () => { const t = document.querySelector('.dash-topbar'); if (t && t.offsetHeight) document.documentElement.style.setProperty('--topbar-h', t.offsetHeight + 'px'); };
+  window.addEventListener('resize', syncTopbarH);
+  window.__syncTopbarH = syncTopbarH;
   setupManagerCodeChip();
   $('#btn-add-driver').addEventListener('click', onAddDriver);
   $('#btn-ad-another').addEventListener('click', resetAddDriverForm);
@@ -1723,8 +1731,14 @@ function downloadUnitQr(unit) {
   triggerImageDownload(dataUrl, filename);
 }
 
+let unitsKind = 'all';
 async function renderUnitsList() {
   const mine = await sbGetUnits(state.fleetCode);
+  const nT = mine.filter((u) => u.kind === 'truck').length;
+  $('#units-n-all').textContent = mine.length;
+  $('#units-n-truck').textContent = nT;
+  $('#units-n-trailer').textContent = mine.length - nT;
+  if (window.__syncTopbarH) window.__syncTopbarH();
 
   const list = $('#units-list');
   list.innerHTML = '';
@@ -1735,6 +1749,7 @@ async function renderUnitsList() {
   mine.forEach((u) => {
     const row = document.createElement('div');
     row.className = 'entry-card unit-row';
+    row.dataset.kind = u.kind === 'truck' ? 'truck' : 'trailer';
     row.dataset.search = `${u.unit} ${u.kind === 'truck' ? 'truck' : 'trailer'}`.toLowerCase();
     row.innerHTML = `
       <div class="unit-row-left">
@@ -1775,18 +1790,18 @@ function applyUnitsSearch() {
   let shown = 0;
   list.querySelectorAll('.unit-row').forEach((row) => {
     const hay = row.dataset.search || '';
-    const match = words.every((w) => hay.includes(w));
+    const match = words.every((w) => hay.includes(w)) && (unitsKind === 'all' || row.dataset.kind === unitsKind);
     row.style.display = match ? '' : 'none';
     if (match) shown += 1;
   });
   let none = list.querySelector('.units-no-match');
-  if (words.length && shown === 0 && list.querySelector('.unit-row')) {
+  if ((words.length || unitsKind !== 'all') && shown === 0 && list.querySelector('.unit-row')) {
     if (!none) {
       none = document.createElement('div');
       none.className = 'empty-state units-no-match';
       list.appendChild(none);
     }
-    none.textContent = 'No truck or trailer matches "' + input.value.trim() + '".';
+    none.textContent = words.length ? 'No ' + (unitsKind === 'all' ? 'truck or trailer' : unitsKind) + ' matches "' + input.value.trim() + '".' : 'No ' + unitsKind + 's added yet.';
   } else if (none) {
     none.remove();
   }
@@ -2262,6 +2277,7 @@ function switchDashTab(panel) {
   const titles = DASH_PAGE_TITLES[panel] || ['', ''];
   $('#dash-page-title').textContent = titles[0];
   $('#dash-page-sub').textContent = titles[1];
+  if (window.__syncTopbarH) window.__syncTopbarH();
   $$('#screen-dashboard video').forEach((v) => { try { v.pause(); } catch (e) { /* ignore */ } });
   setSideDrawer(false);
   try { window.scrollTo(0, 0); } catch (e) { /* ignore */ }

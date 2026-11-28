@@ -1016,3 +1016,16 @@ body.modal-open { overflow: hidden; }
 /* emojis sit on a soft light tile so the dark ones stay visible on navy */
 .side-emoji { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 9px; background: rgba(255,255,255,0.92); font-size: 17px; }
 .side-item.active .side-emoji { background: #fff; }
+
+
+/* Trucks & Trailers: filter chips + search stay pinned under the top bar while scrolling */
+.units-sticky { position: sticky; top: var(--topbar-h, 64px); z-index: 20; background: var(--bg); padding: 4px 0 10px; margin-top: -4px; }
+.units-sticky .drivers-search { margin: 0; }
+.units-filter { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.units-chip { font: inherit; font-size: 13.5px; font-weight: 800; border: 1px solid var(--border); background: #fff; color: var(--text); border-radius: 999px; padding: 7px 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+.units-chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.units-chip-n { background: #e6ebf5; color: #0f1b3d; border-radius: 999px; min-width: 22px; padding: 1px 7px; font-size: 12px; text-align: center; }
+.units-chip.active .units-chip-n { background: rgba(255,255,255,0.25); color: #fff; }
+.units-layout .unit-add-card { top: calc(var(--topbar-h, 64px) + 16px); }
+.units-filter { flex-wrap: nowrap; gap: 6px; }
+.units-chip { padding: 7px 11px; gap: 6px; white-space: nowrap; }

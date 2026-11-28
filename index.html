@@ -570,8 +570,15 @@
           <button class="btn btn-primary btn-block" id="btn-add-unit">Add to Fleet</button>
         </div>
         <div class="units-main">
+          <div class="units-sticky">
+          <div class="units-filter" id="units-filter">
+            <button type="button" class="units-chip active" data-ukind="all">All <span class="units-chip-n" id="units-n-all">0</span></button>
+            <button type="button" class="units-chip" data-ukind="truck">Trucks <span class="units-chip-n" id="units-n-truck">0</span></button>
+            <button type="button" class="units-chip" data-ukind="trailer">Trailers <span class="units-chip-n" id="units-n-trailer">0</span></button>
+          </div>
           <div class="drivers-search">
             <input class="field" type="search" id="units-search" placeholder="Search trucks and trailers (number or type)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
+          </div>
           </div>
           <div id="units-list" class="entry-list"></div>
         </div>

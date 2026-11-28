@@ -883,11 +883,17 @@ async function loginAs(profile) {
     $('#filter-unit-input').value = '';
     $('#filter-type').value = '';
     showScreen('screen-dashboard');
-    switchDashTab('overview');
+    let startTab = 'overview';
+    try {
+      const saved = localStorage.getItem('ylm.dashTab');
+      if (saved && document.querySelector('.dash-tab[data-panel="' + saved + '"]')) startTab = saved;
+    } catch (e) { /* ignore */ }
+    switchDashTab(startTab);
   }
 }
 
 async function logout() {
+  try { localStorage.removeItem('ylm.dashTab'); } catch (e) { /* ignore */ }
   clearCachedProfile();
   await sbSignOut();
   showScreen('screen-login');
@@ -2272,6 +2278,7 @@ function setDashSection(sec) {
 }
 
 function switchDashTab(panel) {
+  try { localStorage.setItem('ylm.dashTab', panel); } catch (e) { /* ignore */ }
   $$('.dash-tab').forEach((t) => t.classList.toggle('active', t.dataset.panel === panel));
   const panelId = panel === 'drophook' ? 'inspections' : panel; // PTIs and Drop & Hook share one list view
   $$('.dash-panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${panelId}`));

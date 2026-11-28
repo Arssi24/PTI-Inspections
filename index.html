@@ -509,11 +509,11 @@
 
       <!-- Inspections panel -->
       <div class="dash-panel" id="panel-inspections">
+        <div class="insp-sticky frozen-top">
         <div class="dash-stats" id="dash-stats"></div>
 
-        <div class="insp-sticky">
         <div class="drivers-search">
-          <input class="field" type="search" id="dash-search" placeholder="Search driver name or truck/trailer" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
+          <input class="field" type="search" id="dash-search" placeholder="Search driver or truck" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
         </div>
 
         <div class="dash-filters">
@@ -579,7 +579,7 @@
             <button type="button" class="units-chip" data-ukind="trailer">Trailers <span class="units-chip-n" id="units-n-trailer">0</span></button>
           </div>
           <div class="drivers-search">
-            <input class="field" type="search" id="units-search" placeholder="Search trucks and trailers (number or type)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
+            <input class="field" type="search" id="units-search" placeholder="Search trucks & trailers" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
           </div>
           </div>
           <div id="units-list" class="entry-list"></div>
@@ -589,26 +589,18 @@
 
       <!-- Drivers panel -->
       <div class="dash-panel" id="panel-drivers">
-        <div class="dash-stats" id="drivers-stats"></div>
-        <p class="demo-note">Everyone who's signed up with your fleet code. Green = PTI done today, yellow = not yet, red = still missing after 12:00 PM. Missing drivers are listed first.</p>
-        <button class="people-bar" id="bar-managers" type="button" aria-expanded="false">
-          <span class="people-bar-title">Fleet managers on record</span>
-          <span class="people-bar-count" id="managers-count">0</span>
-          <svg class="icon people-bar-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-        </button>
-        <div id="managers-body" class="people-body" style="display:none;">
-          <div id="managers-list" class="entry-list"></div>
-        </div>
-
-        <button class="people-bar open" id="bar-drivers" type="button" aria-expanded="true">
-          <span class="people-bar-title">Drivers on record</span>
-          <span class="people-bar-count" id="drivers-count">0</span>
-          <svg class="icon people-bar-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-        </button>
-        <div id="drivers-body" class="people-body">
+        <div class="frozen-top drv-sticky">
+          <div class="dash-stats" id="drivers-stats"></div>
+          <button class="people-bar open" id="bar-drivers" type="button" aria-expanded="true">
+            <span class="people-bar-title">Drivers on record</span>
+            <span class="people-bar-count" id="drivers-count">0</span>
+            <svg class="icon people-bar-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
           <div class="drivers-search">
-            <input class="field" type="search" id="drivers-search" placeholder="Search driver name or truck/trailer" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
+            <input class="field" type="search" id="drivers-search" placeholder="Search driver or truck" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
           </div>
+        </div>
+        <div id="drivers-body" class="people-body">
           <div id="drivers-list" class="entry-list"></div>
         </div>
       </div>
@@ -681,6 +673,11 @@
               <button type="button" class="mgr-code-btn" id="btn-mgr-code-new">New code</button>
             </div>
           </div>
+        </div>
+        <div class="card settings-card">
+          <h3 class="panel-card-title">Fleet managers <span class="people-bar-count mgr-count" id="managers-count">0</span></h3>
+          <div class="set-help" style="margin-bottom:10px;">Everyone who can log in to this dashboard. Use the ⋮ menu to edit or remove a manager.</div>
+          <div id="managers-list" class="entry-list"></div>
         </div>
         <div class="card settings-card">
           <h3 class="panel-card-title">Change password</h3>

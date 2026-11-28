@@ -391,7 +391,7 @@ async function init() {
     try { await navigator.clipboard.writeText(state.fleetCode || ''); btn.textContent = 'Copied'; } catch (e) { btn.textContent = 'Select & copy'; }
     setTimeout(() => { btn.textContent = 'Copy'; }, 1800);
   });
-  [['#bar-managers', '#managers-body'], ['#bar-drivers', '#drivers-body']].forEach(([barSel, bodySel]) => {
+  [['#bar-drivers', '#drivers-body']].forEach(([barSel, bodySel]) => {
     $(barSel).addEventListener('click', () => {
       const bar = $(barSel);
       const open = !bar.classList.contains('open');
@@ -1984,7 +1984,6 @@ function renderManagerRowEdit(row, m) {
 }
 
 async function renderDriversList() {
-  renderManagersList();
   const list = $('#drivers-list');
   const statsEl = $('#drivers-stats');
   list.innerHTML = '';
@@ -2446,6 +2445,7 @@ async function onAddDriver() {
 /* ---------------- settings ---------------- */
 
 function fillSettingsPanel() {
+  if ($('#managers-list')) renderManagersList();
   const fc = $('#fleet-code-value-2'); if (fc) fc.textContent = state.fleetCode || '—';
   const n = $('#set-name'); if (n) n.textContent = state.driverName || '—';
   const e = $('#set-email'); if (e) e.textContent = state.driverEmail || '—';

@@ -224,15 +224,22 @@ function fmtWhen(ts) {
 
 /* ---------------- searchable combobox (driver / unit filters) ---------------- */
 
-function setupCombobox({ inputEl, listEl, getOptions, onSelect }) {
+function setupCombobox({ inputEl, listEl, getOptions, onSelect, needQuery = false, showAll = true }) {
+  const MAX_ROWS = 40; // never draw hundreds of rows at once (that is what made it lag)
   function render(query) {
     const q = query.trim().toLowerCase();
-    const options = getOptions().filter((o) => o.toLowerCase().includes(q));
-    let html = '<div class="combo-option combo-all" data-value="">Show all</div>';
-    if (options.length === 0) {
-      html += '<div class="combo-option combo-empty">No matches</div>';
+    let html = showAll ? '<div class="combo-option combo-all" data-value="">Show all</div>' : '';
+    if (needQuery && !q) {
+      html += '<div class="combo-option combo-empty">Type a number to search…</div>';
     } else {
-      html += options.map((o) => `<div class="combo-option" data-value="${escapeHtml(o)}">${escapeHtml(o)}</div>`).join('');
+      const all = getOptions().filter((o) => o.toLowerCase().includes(q));
+      const options = all.slice(0, MAX_ROWS);
+      if (options.length === 0) {
+        html += '<div class="combo-option combo-empty">No matches</div>';
+      } else {
+        html += options.map((o) => `<div class="combo-option" data-value="${escapeHtml(o)}">${escapeHtml(o)}</div>`).join('');
+        if (all.length > options.length) html += `<div class="combo-option combo-empty">${all.length - options.length} more — keep typing to narrow it down</div>`;
+      }
     }
     listEl.innerHTML = html;
     listEl.classList.add('show');
@@ -498,6 +505,14 @@ async function init() {
     listEl: $('#manual-unit-list'),
     getOptions: () => state.availableUnits || [],
     onSelect: () => { $('#manual-unit-error').style.display = 'none'; },
+    needQuery: true,
+    showAll: false,
+  });
+  $('#btn-scan-default').addEventListener('click', () => { if (state.scanDefaultUnit) onUnitScanned(state.scanDefaultUnit); });
+  $('#btn-scan-change').addEventListener('click', () => {
+    $('#scan-manual-wrap').style.display = 'block';
+    $('#scan-default').style.display = 'none';
+    $('#manual-unit').focus();
   });
 
   document.addEventListener('click', closeAllDriverMenus);
@@ -864,6 +879,7 @@ async function loginAs(profile) {
   state.driverPhone = profile.phone || '';
   state.role = profile.role;
   state.fleetCode = profile.fleet_code;
+  state.assignedUnit = profile.assigned_unit || '';
 
   if (profile.role === 'driver') {
     $('#home-driver-name').textContent = profile.name.split(' ')[0];
@@ -910,9 +926,29 @@ function startFlow(type) {
   $('#scan-title').textContent = state.scanTargetTitle;
   $('#manual-unit').value = '';
   $('#manual-unit-error').style.display = 'none';
+  // until we know the driver's assigned unit, show the search box (it is swapped for the default if there is one)
+  state.scanDefaultUnit = '';
+  $('#scan-default').style.display = 'none';
+  $('#scan-manual-wrap').style.display = 'block';
   showScreen('screen-scan');
   startScanCamera();
   loadAvailableUnits();
+  // the driver's assigned truck/trailer is the default (fetched fresh: a manager may have changed it)
+  if (state.userId && typeof sbGetProfile === 'function') {
+    sbGetProfile(state.userId).then((p) => { if (p) { state.assignedUnit = p.assigned_unit || ''; renderScanDefault(); } }).catch(() => {});
+  }
+}
+
+function renderScanDefault() {
+  if (!$('#screen-scan').classList.contains('active')) return;
+  const assigned = (state.assignedUnit || '').trim().toLowerCase();
+  const match = assigned ? (state.availableUnits || []).find((u) => u.toLowerCase() === assigned) : '';
+  state.scanDefaultUnit = match || '';
+  if (!match) { $('#scan-default').style.display = 'none'; $('#scan-manual-wrap').style.display = 'block'; return; }
+  $('#scan-default-unit').textContent = match;
+  $('#btn-scan-default').textContent = 'Use ' + match;
+  $('#scan-default').style.display = 'block';
+  $('#scan-manual-wrap').style.display = 'none';
 }
 
 async function loadAvailableUnits() {
@@ -926,6 +962,7 @@ async function loadAvailableUnits() {
     console.warn('Could not load units list', err);
     state.availableUnits = [];
   }
+  renderScanDefault();
 }
 
 async function startScanCamera() {

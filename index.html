@@ -273,6 +273,13 @@
       </div>
 
       <div class="card manual-entry">
+        <div id="scan-default" style="display:none;">
+          <div class="field-label">Your assigned unit</div>
+          <div class="scan-default-unit" id="scan-default-unit">—</div>
+          <button class="btn btn-primary btn-block" id="btn-scan-default" type="button">Use</button>
+          <button class="scan-change-link" id="btn-scan-change" type="button">Pick a different unit</button>
+        </div>
+        <div id="scan-manual-wrap">
         <label class="field-label">Or pick a unit manually</label>
         <div class="manual-row">
           <div class="combo" id="combo-manual-unit">
@@ -280,6 +287,7 @@
             <div class="combo-list" id="manual-unit-list"></div>
           </div>
           <button class="btn btn-primary" id="btn-manual-submit">Use</button>
+        </div>
         </div>
         <div class="field-error" id="manual-unit-error" style="display:none;"></div>
       </div>

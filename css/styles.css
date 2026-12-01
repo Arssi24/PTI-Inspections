@@ -1082,3 +1082,8 @@ body.modal-open { overflow: hidden; }
   .frozen-top, .insp-sticky.frozen-top { position: static; }
   .settings-card #managers-list { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+/* scan screen: the driver's assigned unit is the default; search only on request */
+.scan-default-unit { color: #101828; font-size: 26px; font-weight: 800; letter-spacing: 0.3px; margin: 2px 0 12px; }
+.scan-change-link { display: block; width: 100%; margin-top: 10px; background: none; border: none; font: inherit; font-weight: 700; font-size: 14px; color: var(--primary); cursor: pointer; padding: 8px; text-decoration: underline; }

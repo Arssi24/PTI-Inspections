@@ -968,8 +968,24 @@ async function loadAvailableUnits() {
 async function startScanCamera() {
   const video = $('#scan-video');
   try {
-    state.scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-    video.srcObject = state.scanStream;
+    let stream;
+    try {
+      // 720p is plenty for a QR code and keeps decoding fast on cheaper phones
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
+    } catch (e1) {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    }
+    state.scanStream = stream;
+    video.srcObject = stream;
+    try {
+      // ask for continuous auto-focus where the phone allows it (ignored otherwise)
+      const track = stream.getVideoTracks()[0];
+      const caps = (track.getCapabilities && track.getCapabilities()) || {};
+      if (caps.focusMode && caps.focusMode.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+    } catch (e2) { /* optional */ }
     await video.play();
     scanLoop();
   } catch (err) {
@@ -977,24 +993,62 @@ async function startScanCamera() {
   }
 }
 
+// Reads a QR code out of a video frame (or any drawable). Tries the phone's built-in detector
+// first (fast + very forgiving), then jsQR on (a) the whole frame shrunk down and (b) a
+// zoomed-in centre crop, so both near and far / small codes are caught right away.
+const SCAN = { canvas: null, ctx: null, detector: undefined, n: 0 };
+function scanGrab(source, sw, sh, sx, sy, cw, ch, maxSide) {
+  const k = Math.min(1, maxSide / Math.max(cw, ch));
+  const w = Math.max(1, Math.round(cw * k)), h = Math.max(1, Math.round(ch * k));
+  if (!SCAN.canvas) { SCAN.canvas = document.createElement('canvas'); SCAN.ctx = SCAN.canvas.getContext('2d', { willReadFrequently: true }); }
+  if (SCAN.canvas.width !== w) SCAN.canvas.width = w;
+  if (SCAN.canvas.height !== h) SCAN.canvas.height = h;
+  SCAN.ctx.drawImage(source, sx, sy, cw, ch, 0, 0, w, h);
+  return SCAN.ctx.getImageData(0, 0, w, h);
+}
+function decodeQrFrame(source, sw, sh) {
+  if (!window.jsQR || !sw || !sh) return null;
+  SCAN.n += 1;
+  // alternate: whole frame (max 640px) / centre 60% crop (max 800px)
+  let img;
+  if (SCAN.n % 2) img = scanGrab(source, sw, sh, 0, 0, sw, sh, 640);
+  else img = scanGrab(source, sw, sh, sw * 0.2, sh * 0.2, sw * 0.6, sh * 0.6, 800);
+  let code = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+  if (!code && SCAN.n % 6 === 0) code = jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+  return code && code.data ? code.data.trim() : null;
+}
+
 function scanLoop() {
   const video = $('#scan-video');
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   let lastRejected = null;
   let lastRejectedAt = 0;
+  let lastTry = 0;
+  let busy = false;
+  if (SCAN.detector === undefined) {
+    try { SCAN.detector = ('BarcodeDetector' in window) ? new BarcodeDetector({ formats: ['qr_code'] }) : null; } catch (e) { SCAN.detector = null; }
+  }
 
-  function tick() {
-    if (video.readyState === video.HAVE_ENOUGH_DATA) {
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const code = window.jsQR ? jsQR(imageData.data, imageData.width, imageData.height) : null;
-      if (code && code.data) {
-        const raw = code.data.trim();
-        // Skip re-showing the same rejection every single frame while a bad sticker
-        // is still in view — only re-check it once the cooldown passes.
+  async function read() {
+    if (SCAN.detector) {
+      try {
+        const found = await SCAN.detector.detect(video);
+        if (found && found.length && found[0].rawValue) return found[0].rawValue.trim();
+      } catch (e) { SCAN.detector = null; }
+    }
+    return decodeQrFrame(video, video.videoWidth, video.videoHeight);
+  }
+
+  async function tick(ts) {
+    if (!state.scanLoopHandle) return;
+    if (!busy && video.readyState >= 2 && video.videoWidth && ts - lastTry > 70) {
+      lastTry = ts;
+      busy = true;
+      let raw = null;
+      try { raw = await read(); } catch (e) { /* keep going */ }
+      busy = false;
+      if (!state.scanLoopHandle) return;
+      if (raw) {
+        // don't re-show the same rejection every frame while a bad sticker stays in view
         const now = Date.now();
         if (raw !== lastRejected || now - lastRejectedAt > 2000) {
           const accepted = onUnitScanned(raw);
@@ -1697,7 +1751,13 @@ function buildQrCanvas(text, size) {
 // QR code with the unit number printed on a white strip *below* it — one image, but nothing
 // overlaps the code, so it scans exactly like a plain QR. Used for the printable download.
 function buildLabeledQrCanvas(text, size) {
-  const qr = buildQrCanvas(text, size);
+  const quiet = Math.round(size * 0.07);
+  const qr0 = buildQrCanvas(text, size - quiet * 2);
+  const qr = document.createElement('canvas');
+  qr.width = size; qr.height = size;
+  const qctx = qr.getContext('2d');
+  qctx.fillStyle = '#ffffff'; qctx.fillRect(0, 0, size, size);
+  qctx.drawImage(qr0, quiet, quiet);
   const pad = Math.round(size * 0.06);
   const bandH = Math.round(size * 0.2);
   const out = document.createElement('canvas');

@@ -34,7 +34,7 @@ const state = {
   finalDurationSec: 0,
   dashSection: 'pti',
   driversFilter: 'all',
-  dashRange: 'today',
+  dashRange: 'all',
   dashFrom: '',
   dashTo: '',
   dashDriver: '',
@@ -461,8 +461,8 @@ async function init() {
     state.dashTo = $('#filter-to').value;
     if (!state.dashFrom && !state.dashTo) {
       clearDateRangeInputs();
-      state.dashRange = 'today';
-      $$('#filter-time .chip').forEach((c) => c.classList.toggle('active', c.dataset.range === 'today'));
+      state.dashRange = 'all';
+      $$('#filter-time .chip').forEach((c) => c.classList.toggle('active', c.dataset.range === 'all'));
     } else {
       state.dashRange = 'range';
       $$('#filter-time .chip').forEach((c) => c.classList.remove('active'));
@@ -894,6 +894,9 @@ async function loginAs(profile) {
     state.dashUnit = '';
     state.dashType = '';
     state.dashSearch = '';
+    state.dashRange = 'all';
+    clearDateRangeInputs();
+    $$('#filter-time .chip').forEach((c) => c.classList.toggle('active', c.dataset.range === 'all'));
     $('#dash-search').value = '';
     $('#filter-driver-input').value = '';
     $('#filter-unit-input').value = '';
@@ -2389,6 +2392,10 @@ function switchDashTab(panel) {
   if (panel === 'units') renderUnitsList();
   if (panel === 'inspections' || panel === 'drophook') {
     setDashSection(panel === 'drophook' ? 'dh' : 'pti');
+    // Always open on "All" (not whatever time filter was left on last visit).
+    state.dashRange = 'all';
+    clearDateRangeInputs();
+    $$('#filter-time .chip').forEach((c) => c.classList.toggle('active', c.dataset.range === 'all'));
     renderDashboard();
   }
   if (panel === 'drivers') renderDriversList();
@@ -2640,7 +2647,16 @@ async function purgeExpiredInspections(all) {
 function matchesDashSearch(r) {
   const q = (state.dashSearch || '').trim().toLowerCase();
   if (!q) return true;
-  const hay = [r.driver_name, r.driver_email, r.unit].filter(Boolean).join(' ').toLowerCase();
+  const d = new Date(r.created_at);
+  const pad = (n) => String(n).padStart(2, '0');
+  const dateText = isNaN(d) ? '' : [
+    d.toLocaleDateString('en-US'),                                            // 12/3/2026
+    pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + '/' + d.getFullYear(),   // 12/03/2026
+    d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()),   // 2026-12-03
+    d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), // December 3, 2026
+    d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) // Dec 3, 2026
+  ].join(' ');
+  const hay = [r.driver_name, r.driver_email, r.unit, dateText].filter(Boolean).join(' ').toLowerCase();
   return q.split(/\s+/).every((w) => hay.includes(w));
 }
 

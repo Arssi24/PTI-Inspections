@@ -277,16 +277,23 @@ function releaseLiveWakeLock() {
   LIVE.wakeLock = null;
 }
 
-function setupLiveTorch() {
+function setupLiveTorch(attempt) {
+  attempt = attempt || 0;
   const btn = $('#btn-torch');
   const hint = $('#live-torch-hint');
-  const track = LIVE.stream && LIVE.stream.getVideoTracks()[0];
+  const stream = LIVE.stream;
+  const track = stream && stream.getVideoTracks()[0];
   const caps = track && track.getCapabilities ? track.getCapabilities() : {};
   const supported = Boolean(caps && caps.torch);
   btn.style.display = 'inline-flex';
   btn.style.visibility = supported ? 'visible' : 'hidden';
-  btn.classList.remove('active');
+  if (attempt === 0) btn.classList.remove('active');
   hint.style.display = supported ? 'none' : 'block';
+  // Some Android phones only report the flashlight a moment AFTER the camera starts - look again.
+  if (!supported && stream && attempt < 3) {
+    setTimeout(() => { if (LIVE.stream === stream) setupLiveTorch(attempt + 1); }, attempt === 0 ? 500 : 1500);
+  }
+  if (attempt === 0) logLiveEvent('flashlight: ' + (supported ? 'available' : 'not reported by this phone/browser yet'));
 }
 
 // 1x view: normal lens at 1x. 0.5x view: ultra-wide lens, or zoom 0.5 on phones that expose it as zoom.
@@ -319,7 +326,9 @@ async function toggleLiveTorch() {
     $('#btn-torch').classList.toggle('active', next);
   } catch (err) {
     console.warn('Torch not available:', err);
-    $('#btn-torch').style.visibility = 'hidden';
+    logLiveEvent('flashlight failed: ' + (err && err.message));
+    LIVE.torchOn = false;
+    $('#btn-torch').classList.remove('active');
     $('#live-torch-hint').style.display = 'block';
   }
 }

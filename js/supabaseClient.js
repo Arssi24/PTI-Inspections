@@ -40,6 +40,7 @@ async function sbSignIn(email, password) {
 }
 
 async function sbSignOut() {
+  if (typeof sbCacheClear === 'function') sbCacheClear();
   return requireSb().auth.signOut();
 }
 
@@ -161,40 +162,91 @@ async function sbFindFleetByCode(code) {
 
 /* ---------------- units ---------------- */
 
+// Tiny read cache: repeat opens/filter clicks within a few seconds reuse the last answer
+// instead of asking the server again. Any change (add/delete) clears it, so lists never lie
+// about your own actions.
+const SB_CACHE = { map: new Map(), ttl: 20000 };
+function sbCached(key, load) {
+  const hit = SB_CACHE.map.get(key);
+  if (hit && Date.now() - hit.at < SB_CACHE.ttl) return hit.p;
+  const p = load();
+  SB_CACHE.map.set(key, { at: Date.now(), p });
+  p.catch(() => { if (SB_CACHE.map.get(key) && SB_CACHE.map.get(key).p === p) SB_CACHE.map.delete(key); });
+  return p;
+}
+function sbCacheClear(prefix) {
+  for (const k of Array.from(SB_CACHE.map.keys())) if (!prefix || k.startsWith(prefix)) SB_CACHE.map.delete(k);
+}
+// "Do we already have a fresh answer?" (lets screens skip their loading placeholder)
+function sbCacheHas(key) {
+  const hit = SB_CACHE.map.get(key);
+  return Boolean(hit && Date.now() - hit.at < SB_CACHE.ttl);
+}
+
 async function sbGetUnits(fleetCode) {
-  const { data, error } = await requireSb().from('units').select('*').eq('fleet_code', fleetCode).order('unit');
-  if (error) throw error;
-  return data;
+  return sbCached('units:' + fleetCode, async () => {
+    const { data, error } = await requireSb().from('units').select('*').eq('fleet_code', fleetCode).order('unit');
+    if (error) throw error;
+    return data;
+  });
 }
 
 async function sbInsertUnit(unit) {
-  return requireSb().from('units').insert(unit);
+  sbCacheClear('units:');
+  const r = await requireSb().from('units').insert(unit);
+  sbCacheClear('units:');
+  return r;
 }
 
 async function sbDeleteUnit(id) {
-  return requireSb().from('units').delete().eq('id', id);
+  sbCacheClear('units:');
+  const r = await requireSb().from('units').delete().eq('id', id);
+  sbCacheClear('units:');
+  return r;
 }
 
 /* ---------------- inspections ---------------- */
 
 // Supabase returns at most 1000 rows per request, so this reads page after page (newest first).
 // opts: { since: ISO date (only newer), driverId: only that driver's, max: safety cap }
+function sbInspectionsKey(fleetCode, o) {
+  return 'insp:' + fleetCode + ':' + JSON.stringify([o.type || '', o.since || '', o.driverId || '', o.max || 0]);
+}
+function sbHasInspections(fleetCode, opts) { return sbCacheHas(sbInspectionsKey(fleetCode, opts || {})); }
+
 async function sbGetInspections(fleetCode, opts) {
   const o = opts || {};
-  const PAGE = 1000;
-  const cap = o.max || 20000;
-  let out = [];
-  for (let from = 0; from < cap; from += PAGE) {
-    let q = requireSb().from('inspections').select('*').eq('fleet_code', fleetCode);
-    q = o.type ? q.eq('type', o.type) : q.neq('type', 'BASELINE'); // assigned truck videos only when asked for
-    if (o.since) q = q.gte('created_at', o.since);
-    if (o.driverId) q = q.eq('driver_id', o.driverId);
-    const { data, error } = await q.order('created_at', { ascending: false }).range(from, from + PAGE - 1);
-    if (error) throw error;
-    out = out.concat(data || []);
-    if (!data || data.length < PAGE) break;
-  }
-  return out;
+  return sbCached(sbInspectionsKey(fleetCode, o), async () => {
+    const PAGE = 1000;
+    const cap = o.max || 20000;
+    const build = (from) => {
+      let q = requireSb().from('inspections').select('*').eq('fleet_code', fleetCode);
+      q = o.type ? q.eq('type', o.type) : q.neq('type', 'BASELINE'); // assigned truck videos only when asked for
+      if (o.since) q = q.gte('created_at', o.since);
+      if (o.driverId) q = q.eq('driver_id', o.driverId);
+      return q.order('created_at', { ascending: false }).range(from, from + PAGE - 1);
+    };
+    const first = await build(0);
+    if (first.error) throw first.error;
+    let out = first.data || [];
+    if (out.length < PAGE) return out;
+    // More than one page: count once, then fetch the remaining pages all at the same time.
+    let cq = requireSb().from('inspections').select('id', { count: 'exact', head: true }).eq('fleet_code', fleetCode);
+    cq = o.type ? cq.eq('type', o.type) : cq.neq('type', 'BASELINE');
+    if (o.since) cq = cq.gte('created_at', o.since);
+    if (o.driverId) cq = cq.eq('driver_id', o.driverId);
+    const { count, error: cErr } = await cq;
+    if (cErr) throw cErr;
+    const total = Math.min(count || 0, cap);
+    const jobs = [];
+    for (let from = PAGE; from < total; from += PAGE) jobs.push(build(from));
+    const rest = await Promise.all(jobs);
+    for (const r of rest) {
+      if (r.error) throw r.error;
+      out = out.concat(r.data || []);
+    }
+    return out;
+  });
 }
 
 async function sbCountInspections(fleetCode) {
@@ -230,11 +282,15 @@ async function sbGetRecentInspections(fleetCode, sinceIso) {
 }
 
 async function sbInsertInspection(record) {
-  return requireSb().from('inspections').insert(record);
+  const r = await requireSb().from('inspections').insert(record);
+  sbCacheClear('insp:');
+  return r;
 }
 
 async function sbDeleteInspection(id) {
-  return requireSb().from('inspections').delete().eq('id', id);
+  const r = await requireSb().from('inspections').delete().eq('id', id);
+  sbCacheClear('insp:');
+  return r;
 }
 
 /* ---------------- storage ---------------- */

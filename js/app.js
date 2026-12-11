@@ -1688,8 +1688,8 @@ async function openHistory() {
   const list = $('#history-list');
   list.innerHTML = '<div class="empty-state">Loading…</div>';
 
-  const all = await sbGetInspections(state.fleetCode);
-  const mine = all.filter((r) => r.driver_email === state.driverEmail);
+  // Only this driver's own records (used to download the whole fleet's history and filter it on the phone).
+  const mine = await sbGetInspections(state.fleetCode, { driverId: state.userId });
   list.innerHTML = '';
   if (mine.length === 0) {
     list.innerHTML = '<div class="empty-state">No submissions yet.<br>Run a PTI, Hook, or Drop to see it here.</div>';
@@ -1700,8 +1700,7 @@ async function openHistory() {
   // history" into a slow, seemingly-frozen wait (one network round-trip per card, back to
   // back). This fetches all of them concurrently, so total wait is roughly the time of the
   // single slowest card instead of the sum of every card.
-  const cards = await Promise.all(mine.map((r) => renderEntryCard(r, false)));
-  cards.forEach((card) => list.appendChild(card));
+  appendEntryCardsChunked(list, mine, false);
 }
 
 /* ---------------- fleet units (trucks & trailers) ---------------- */
@@ -2663,13 +2662,20 @@ function matchesDashSearch(r) {
 async function renderDashboard() {
   revokeActiveVideoObjectUrls();
   const list = $('#dash-list');
-  list.innerHTML = '<div class="empty-state">Loading…</div>';
+  const myRender = (state.dashRenderId = (state.dashRenderId || 0) + 1); // newest click wins
+  const sinceOpts = { since: dashSinceIso() };
+  // Only show a loading placeholder when we actually have to wait for the server.
+  if (!(typeof sbHasInspections === 'function' && sbHasInspections(state.fleetCode, sinceOpts))) {
+    list.innerHTML = '<div class="skeleton-list"><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div></div>';
+  }
 
-  let all = await sbGetInspections(state.fleetCode, { since: dashSinceIso() });
+  let all = await sbGetInspections(state.fleetCode, sinceOpts);
+  if (myRender !== state.dashRenderId) return;
   if (state.role === 'manager') all = await purgeExpiredInspections(all);
   // Two separate sections: PTIs on one, Drops and Hooks on the other.
   all = all.filter((r) => (state.dashSection === 'dh' ? (r.type === 'HOOK' || r.type === 'DROP') : r.type === 'PTI'));
   const registeredUnits = (await sbGetUnits(state.fleetCode)).map((u) => u.unit);
+  if (myRender !== state.dashRenderId) return;
 
   const existingDrivers = Array.from(new Set(all.map((r) => r.driver_name))).sort();
   state.dashKnownDrivers = existingDrivers;
@@ -2731,9 +2737,44 @@ async function renderDashboard() {
     list.innerHTML = '<div class="empty-state">No inspections match these filters.</div>';
     return;
   }
-  // Same fix as driver history — build cards concurrently, not one full round-trip at a time.
-  const cards = await Promise.all(filtered.map((r) => renderEntryCard(r, true)));
-  cards.forEach((card) => list.appendChild(card));
+  if (myRender !== state.dashRenderId) return;
+  appendEntryCardsChunked(list, filtered, true, () => myRender === state.dashRenderId);
+}
+
+// Long lists draw 30 cards first and the rest as you scroll (or tap "Show more"): the page
+// appears instantly no matter how many inspections are on record.
+function appendEntryCardsChunked(list, rows, showDriver, stillCurrent) {
+  const CHUNK = 30;
+  let shown = 0;
+  let more = null;
+  let io = null;
+  const addChunk = async () => {
+    if (more) { more.disabled = true; }
+    const slice = rows.slice(shown, shown + CHUNK);
+    const cards = await Promise.all(slice.map((r) => renderEntryCard(r, showDriver)));
+    if (stillCurrent && !stillCurrent()) return;
+    if (more) { more.remove(); more = null; }
+    if (io) { io.disconnect(); io = null; }
+    const frag = document.createDocumentFragment();
+    cards.forEach((c) => frag.appendChild(c));
+    list.appendChild(frag);
+    shown += slice.length;
+    if (shown < rows.length) {
+      more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'list-more-btn';
+      more.textContent = `Show more (${rows.length - shown} left)`;
+      more.addEventListener('click', addChunk);
+      list.appendChild(more);
+      if ('IntersectionObserver' in window) {
+        io = new IntersectionObserver((entries) => {
+          if (entries.some((e) => e.isIntersecting) && more && !more.disabled) addChunk();
+        }, { rootMargin: '600px 0px' });
+        io.observe(more);
+      }
+    }
+  };
+  return addChunk();
 }
 
 async function renderEntryCard(r, showDriver) {
@@ -2745,18 +2786,22 @@ async function renderEntryCard(r, showDriver) {
   const driverEmail = escapeHtml(r.driver_email);
   const driverPhone = escapeHtml(r.driver_phone);
   const createdAtMs = new Date(r.created_at).getTime();
+  const whenDateObj = new Date(r.created_at);
+  const whenDate = whenDateObj.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const whenTime = whenDateObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
   const locationHtml = (r.lat != null && r.lng != null)
-    ? `<a href="https://www.google.com/maps?q=${r.lat},${r.lng}" target="_blank" rel="noopener">${r.lat.toFixed(5)}, ${r.lng.toFixed(5)} (±${r.location_accuracy_m}m)</a>`
+    ? `<a href="https://www.google.com/maps?q=${r.lat},${r.lng}" target="_blank" rel="noopener">Open in Maps</a><div class="ei-sub">${r.lat.toFixed(4)}, ${r.lng.toFixed(4)}</div>`
     : 'Not recorded';
 
+  // Photo/video links are only requested when a card is actually opened (see hydrateCardMedia),
+  // so a long list no longer fires hundreds of requests the moment it appears.
   let photosHtml = '';
   if (hasDefects) {
-    const urls = await Promise.all(r.defects.map((d) => sbSignedUrl(d.photo_path)));
-    photosHtml = `<div class="entry-photos">${r.defects.map((d, i) => `<img src="${urls[i] || ''}" data-full="${urls[i] || ''}" title="Flagged at ${fmtTime(d.t)}" />`).join('')}</div>`;
+    photosHtml = `<div class="entry-photos">${r.defects.map((d) => `<img data-path="${escapeHtml(d.photo_path || '')}" alt="Flagged defect" title="Flagged at ${fmtTime(d.t)}" />`).join('')}</div>`;
   }
 
-  const videoUrl = r.video_path ? await sbSignedUrl(r.video_path) : null;
+  const videoUrl = r.video_path || null; // path for now; turned into a signed link on open
   // No `src` set here on purpose — pointing <video> straight at the remote signed URL makes
   // Safari treat it as a stream it needs to seek/probe, and a raw MediaRecorder file doesn't
   // have the index that requires, which is exactly what caused "plays a few seconds then
@@ -2767,15 +2812,16 @@ async function renderEntryCard(r, showDriver) {
   const videoHtml = videoUrl
     ? `<div class="entry-video-wrap">
          <div class="entry-video-loading">Loading video…</div>
-         <video playsinline preload="none" style="display:none;" data-remote-url="${videoUrl}" data-marks="${escapeHtml(JSON.stringify((r.defects || []).map((d) => d.t)))}" data-known-duration="${Number(r.duration_sec) || 0}"></video>
-         <div class="entry-video-actions">
-           <button class="entry-download-btn" data-video-url="${videoUrl}" data-video-name="${unit}-${r.type}-${r.id}.${videoUrl.includes('.mp4') ? 'mp4' : 'webm'}" type="button">
+         <video playsinline preload="none" style="display:none;" data-video-path="${escapeHtml(r.video_path || '')}" data-marks="${escapeHtml(JSON.stringify((r.defects || []).map((d) => d.t)))}" data-known-duration="${Number(r.duration_sec) || 0}"></video>
+       </div>`
+    : '<div class="entry-detail-row">Video unavailable.</div>';
+
+  const downloadHtml = videoUrl ? `<div class="entry-video-actions">
+           <button class="entry-download-btn" data-video-path="${escapeHtml(r.video_path || '')}" data-video-name="${unit}-${r.type}-${r.id}.${(r.video_path || '').includes('.mp4') ? 'mp4' : 'webm'}" type="button">
              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
              Download video
            </button>
-         </div>
-       </div>`
-    : '<div class="entry-detail-row">Video unavailable.</div>';
+         </div>` : '';
 
   card.innerHTML = `
     <div class="entry-top">
@@ -2794,30 +2840,43 @@ async function renderEntryCard(r, showDriver) {
       ${hasDefects ? `<span class="entry-defect-flag"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>${r.defects.length} defect${r.defects.length > 1 ? 's' : ''} flagged</span>` : '<span>No defects flagged</span>'}
     </div>
     <div class="entry-details">
-      <div class="entry-detail-row">Unit ${unit} · ${typeLabel(r.type)} · ${new Date(r.created_at).toLocaleString()}</div>
-      ${showDriver ? `<div class="entry-detail-row">Driver: ${driverName}${driverEmail ? ` · <a href="mailto:${driverEmail}">${driverEmail}</a>` : ''}${driverPhone ? ` · ${driverPhone}` : ''}</div>` : ''}
-      <div class="entry-detail-row">Location: ${locationHtml}</div>
-      ${videoHtml}
-      ${hasDefects ? `<div class="mark-chips mark-chips-mgr"><span class="mark-chips-label">Driver flagged:</span>${r.defects.map((d) => `<span class="mark-chip"><button type="button" class="mark-chip-go" data-t="${d.t}">&#9873; ${fmtTime(d.t)}</button></span>`).join('')}</div>` : ''}
-      ${photosHtml}
-      ${state.role === 'manager' && r.type !== 'BASELINE' ? `
-        <button class="entry-delete-btn" type="button">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
-          Delete this inspection
-        </button>
-      ` : ''}
+      <div class="entry-info">
+        <div class="ei-head">
+          <span class="ei-unit">${unit}</span>
+          <span class="entry-type ${r.type}">${typeLabel(r.type)}</span>
+          ${r.duration_sec ? `<span class="ei-len">${fmtTime(r.duration_sec)} video</span>` : ''}
+        </div>
+        <div class="ei-grid">
+          <div class="ei-item ei-w2"><div class="ei-label">Date</div><div class="ei-value">${escapeHtml(whenDate)}</div></div>
+          <div class="ei-item"><div class="ei-label">Time</div><div class="ei-value">${escapeHtml(whenTime)}</div></div>
+          <div class="ei-item"><div class="ei-label">Defects</div><div class="ei-value ${hasDefects ? 'ei-bad' : 'ei-good'}">${hasDefects ? `${r.defects.length} flagged` : 'None'}</div></div>
+          ${showDriver ? `<div class="ei-item ei-w2"><div class="ei-label">Driver</div><div class="ei-value">${driverName}</div>
+            <div class="ei-sub">${driverEmail ? `<a href="mailto:${driverEmail}">${driverEmail}</a>` : ''}${driverEmail && driverPhone ? ' · ' : ''}${driverPhone ? `<a href="tel:${driverPhone}">${driverPhone}</a>` : ''}</div></div>` : ''}
+          <div class="ei-item ${showDriver ? 'ei-w2' : 'ei-w4'}"><div class="ei-label">Location</div><div class="ei-value ei-loc">${locationHtml}</div></div>
+        </div>
+        ${hasDefects ? `<div class="mark-chips mark-chips-mgr"><span class="mark-chips-label">Driver flagged:</span>${r.defects.map((d) => `<span class="mark-chip"><button type="button" class="mark-chip-go" data-t="${d.t}">&#9873; ${fmtTime(d.t)}</button></span>`).join('')}</div>` : ''}
+        ${photosHtml ? `<div class="ei-label ei-photos-label">Flagged photos</div>${photosHtml}` : ''}
+        ${downloadHtml}
+        ${state.role === 'manager' && r.type !== 'BASELINE' ? `
+          <button class="entry-delete-btn" type="button">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+            Delete this inspection
+          </button>
+        ` : ''}
+      </div>
+      <div class="entry-media">${videoHtml}</div>
     </div>
   `;
   card.addEventListener('click', () => {
     const opening = !card.classList.contains('open');
     card.classList.toggle('open');
-    if (opening) loadCardVideo(card);
+    if (opening) { hydrateCardMedia(card); loadCardVideo(card); }
     else card.querySelectorAll('video').forEach((v) => { try { v.pause(); } catch (e) { /* ignore */ } }); // closing the card stops the video
   });
   card.querySelectorAll('.entry-photos img').forEach((img) => {
     img.addEventListener('click', (e) => {
       e.stopPropagation();
-      openLightbox(img.dataset.full);
+      openLightbox(img.dataset.full || img.src);
     });
   });
   const deleteBtn = card.querySelector('.entry-delete-btn');
@@ -2843,7 +2902,11 @@ async function renderEntryCard(r, showDriver) {
   if (downloadBtn) {
     downloadBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      downloadFile(downloadBtn.dataset.videoUrl, downloadBtn.dataset.videoName, downloadBtn);
+      (async () => {
+        const url = await sbSignedUrl(downloadBtn.dataset.videoPath);
+        if (!url) { alert('Could not get the video link — try again.'); return; }
+        downloadFile(url, downloadBtn.dataset.videoName, downloadBtn);
+      })();
     });
   }
   card.querySelectorAll('.mark-chips-mgr .mark-chip-go').forEach((btn) => {
@@ -2867,6 +2930,7 @@ async function renderEntryCard(r, showDriver) {
     });
   }
   card.querySelector('.mark-chips-mgr')?.addEventListener('click', (e) => e.stopPropagation());
+  card.querySelector('.entry-info')?.addEventListener('click', (e) => e.stopPropagation()); // reading/copying details shouldn't fold the card
   card.querySelector('.entry-video-wrap')?.addEventListener('click', (e) => e.stopPropagation());
   card.querySelector('.entry-video-actions')?.addEventListener('click', (e) => e.stopPropagation());
   return card;
@@ -2892,12 +2956,20 @@ function fixBrokenDuration(video) {
   else video.addEventListener('loadedmetadata', tryFix, { once: true });
 }
 
+// Photos on an opened card: ask for their links now (all at once), not when the list was drawn.
+async function hydrateCardMedia(card) {
+  const imgs = Array.from(card.querySelectorAll('.entry-photos img[data-path]')).filter((i) => !i.dataset.hydrated);
+  if (!imgs.length) return;
+  imgs.forEach((i) => { i.dataset.hydrated = '1'; });
+  const urls = await Promise.all(imgs.map((i) => sbSignedUrl(i.dataset.path)));
+  imgs.forEach((img, n) => { if (urls[n]) { img.src = urls[n]; img.dataset.full = urls[n]; } else img.dataset.hydrated = ''; });
+}
+
 async function loadCardVideo(card) {
   const video = card.querySelector('.entry-video-wrap video');
   const loadingEl = card.querySelector('.entry-video-loading');
   if (!video || video.dataset.loaded) return;
-  const remoteUrl = video.dataset.remoteUrl;
-  if (!remoteUrl) return;
+  if (!video.dataset.videoPath && !video.dataset.remoteUrl) return;
   video.dataset.loaded = '1'; // set immediately so re-toggling the card doesn't re-fetch
   const applyMarks = () => {
     try { if (video.cvpSetMarks) video.cvpSetMarks(JSON.parse(video.dataset.marks || '[]')); } catch (e) { /* no marks */ }
@@ -2905,6 +2977,8 @@ async function loadCardVideo(card) {
   try {
     // Download the whole file first and play it locally. Streaming straight from the remote
     // URL is what made Safari stall after a couple of seconds, so this is the reliable path.
+    const remoteUrl = video.dataset.remoteUrl || (await sbSignedUrl(video.dataset.videoPath));
+    if (!remoteUrl) throw new Error('Could not get the video link');
     const res = await fetch(remoteUrl);
     if (!res.ok) throw new Error(`Could not fetch video (${res.status})`);
     const total = Number(res.headers.get('content-length')) || 0;

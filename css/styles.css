@@ -1168,3 +1168,14 @@ button:not(:disabled):active, .stat-card:active { opacity: .88; }
 .entry-info .entry-download-btn { padding: 6px 10px; }
 .entry-media .entry-video-wrap .cvp-stage video { max-height: min(34vh, 300px); }
 .entry-media .cvp-controls { margin-top: 6px; }
+
+/* full screen: the picture fills the whole screen (the compact card size above must not apply here) */
+.entry-media .cvp-shell:fullscreen .cvp-stage video,
+.entry-media .cvp-shell:-webkit-full-screen .cvp-stage video,
+.cvp-shell:fullscreen .cvp-stage video,
+.cvp-shell:-webkit-full-screen .cvp-stage video { max-height: none !important; height: 100% !important; width: 100% !important; object-fit: contain; }
+.cvp-shell:fullscreen .cvp-stage, .cvp-shell:-webkit-full-screen .cvp-stage { flex: 1 1 auto; min-height: 0; height: 100%; }
+.entry-media .cvp-shell:fullscreen, .entry-media .cvp-shell:-webkit-full-screen { width: 100vw; height: 100vh; margin: 0; }
+.cvp-shell:fullscreen .cvp-controls, .cvp-shell:-webkit-full-screen .cvp-controls { background: #161a2b; flex: 0 0 auto; }
+.cvp-shell:fullscreen .cvp-time-left, .cvp-shell:-webkit-full-screen .cvp-time-left { color: #fff; }
+.cvp-shell:fullscreen .cvp-seek, .cvp-shell:-webkit-full-screen .cvp-seek { accent-color: #1e9e5a; }

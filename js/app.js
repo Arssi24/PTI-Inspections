@@ -52,6 +52,7 @@ function showScreen(id) {
   const splash = document.getElementById('boot-splash');
   if (splash) splash.remove();
   if (id !== 'screen-record' && typeof stopLiveCamera === 'function') stopLiveCamera();
+  if (id !== 'screen-record' && id !== 'screen-uploading' && typeof preUploadCancel === 'function') preUploadCancel();
   $$('.screen').forEach((s) => s.classList.remove('active'));
   const el = document.getElementById(id);
   el.classList.add('active');
@@ -1144,6 +1145,7 @@ async function enterRecordScreen() {
   disarmDefectTap();
   state.defects = [];
   renderReviewMarks();
+  preUploadCancel();
   state.recordedVideoBlob = null;
   state.recordedVideoDurationSec = 0;
   state.currentLocation = null;
@@ -1203,6 +1205,7 @@ async function loadRecordedFile(file, knownSec) {
   const tooShort = state.recordedVideoDurationSec > 0 && state.recordedVideoDurationSec < min;
   $('#min-warning').style.display = tooShort ? 'block' : 'none';
   $('#btn-save-upload').disabled = tooShort;
+  if (tooShort) preUploadCancel(); else preUploadStart(file);
 
   $('#recorder-launching').style.display = 'none';
   $('#recorder-live').style.display = 'none';
@@ -1501,14 +1504,62 @@ async function retryOldestPendingUpload() {
   await runUpload();
 }
 
+// ---- Start uploading the video while the driver is still reviewing it ----------------------
+// The video file is final the moment the recording stops (flagging defects only adds photos), so
+// we begin sending it right away. By the time "Upload Video" is tapped most of it is already
+// there. If the driver deletes/retakes instead, the half-sent file is cancelled and removed.
+const PRE = { cur: null, byId: {} };
+
+function videoExtOfBlob(blob) {
+  const t = (blob && blob.type) || 'video/mp4';
+  return t.includes('mp4') || t.includes('quicktime') ? 'mp4' : 'webm';
+}
+
+function preUploadStart(blob) {
+  preUploadCancel();
+  try {
+    if (!blob || state.role !== 'driver' || !state.userId || !state.fleetCode || !state.currentType) return;
+    if (navigator.onLine === false) return;
+    const id = newId();
+    const rec = {
+      id, blob, cancelled: false, done: false, loaded: 0, onProgress: null, xhr: null,
+      path: `${state.fleetCode}/${state.currentType}/${id}/video.${videoExtOfBlob(blob)}`,
+    };
+    rec.promise = sbUploadFast(rec.path, blob, (l) => { rec.loaded = l; if (rec.onProgress) rec.onProgress(l); }, `${id}-video`, undefined, rec)
+      .then(() => { rec.done = true; })
+      .catch((e) => { rec.error = e; });
+    PRE.cur = rec;
+  } catch (e) { console.warn('Early upload not started', e); }
+}
+
+// Driver backed out (retake / left the screen): stop it and remove whatever already arrived.
+function preUploadCancel() {
+  const rec = PRE.cur;
+  PRE.cur = null;
+  if (!rec) return;
+  rec.cancelled = true;
+  try { if (rec.xhr) rec.xhr.abort(); } catch (e) { /* ignore */ }
+  try { localStorage.removeItem('pti_tus_' + rec.id + '-video'); } catch (e) { /* ignore */ }
+  rec.promise.finally(() => {
+    if (rec.done) { try { sbDeleteStorageObjects([rec.path]).catch(() => {}); } catch (e) { /* ignore */ } }
+  });
+}
+
 async function onSaveUpload() {
   revokePreviewUrl();
   // state.recordedVideoBlob is the real file handed back by the phone's Camera app (via
   // onNativeVideoSelected) — used directly, not reassembled from recorder chunks anymore.
   const mimeType = (state.recordedVideoBlob && state.recordedVideoBlob.type) || 'video/mp4';
   const videoExt = mimeType.includes('mp4') || mimeType.includes('quicktime') ? 'mp4' : 'webm';
+  // Reuse the early upload when it is for exactly this video; otherwise drop it and upload normally.
+  let early = PRE.cur;
+  PRE.cur = null;
+  if (early && (early.blob !== state.recordedVideoBlob || early.cancelled || early.path !== `${state.fleetCode}/${state.currentType}/${early.id}/video.${videoExt}`)) {
+    PRE.cur = early; preUploadCancel(); early = null;
+  }
+  if (early) PRE.byId[early.id] = early;
   pendingUpload = {
-    id: newId(),
+    id: early ? early.id : newId(),
     type: state.currentType,
     unit: state.currentUnit,
     driverName: state.driverName,
@@ -1610,7 +1661,17 @@ async function performUpload(p, onProgress) {
     defects.push({ id: d.id, t: d.t, x: d.x, y: d.y, photo_path: photoPath });
   }
 
-  await sbUploadFast(videoPath, p.videoBlob, report, `${p.id}-video`);
+  const early = PRE.byId[p.id];
+  if (early && early.path === videoPath && !early.cancelled) {
+    early.onProgress = (l) => report(l);
+    report(early.loaded);
+    await early.promise; // never rejects: a failure just leaves early.done false
+    early.onProgress = null;
+    delete PRE.byId[p.id];
+    if (!early.done) await sbUploadFast(videoPath, p.videoBlob, report, `${p.id}-video`); // carries on from where it stopped
+  } else {
+    await sbUploadFast(videoPath, p.videoBlob, report, `${p.id}-video`);
+  }
   uploadedBytes += p.videoBlob.size;
   report(0);
 

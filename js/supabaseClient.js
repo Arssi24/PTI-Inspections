@@ -369,14 +369,16 @@ async function tusToken() {
   return token;
 }
 
-function tusRequest(method, url, headers, body, onUploadProgress) {
+function tusRequest(method, url, headers, body, onUploadProgress, ctl) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    if (ctl) ctl.xhr = xhr; // lets a cancelled upload stop the piece that is in flight
     xhr.open(method, url, true);
     Object.keys(headers || {}).forEach((k) => xhr.setRequestHeader(k, headers[k]));
     if (onUploadProgress) xhr.upload.onprogress = (e) => { if (e.lengthComputable) onUploadProgress(e.loaded); };
     xhr.onload = () => resolve({ status: xhr.status, getHeader: (n) => xhr.getResponseHeader(n), text: xhr.responseText });
     xhr.onerror = () => reject(new Error('network'));
+    xhr.onabort = () => reject(new Error('network'));
     xhr.ontimeout = () => reject(new Error('network'));
     xhr.timeout = 120000;
     xhr.send(body || null);
@@ -385,7 +387,7 @@ function tusRequest(method, url, headers, body, onUploadProgress) {
 
 function tusSleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
-async function sbUploadResumable(path, blob, onProgress, resumeId, bucket) {
+async function sbUploadResumable(path, blob, onProgress, resumeId, bucket, ctl) {
   const total = blob.size;
   const keyName = TUS_KEY_PREFIX + (resumeId || path);
   const endpoint = tusEndpoint();
@@ -422,11 +424,12 @@ async function sbUploadResumable(path, blob, onProgress, resumeId, bucket) {
   // 2) send the pieces, retrying a piece if the connection hiccups
   let failures = 0;
   while (offset < total) {
+    if (ctl && ctl.cancelled) throw new Error('upload-cancelled');
     const end = Math.min(offset + TUS_CHUNK, total);
     try {
       const r = await tusRequest('PATCH', uploadUrl, Object.assign(await baseHeaders(), {
         'Upload-Offset': String(offset), 'Content-Type': 'application/offset+octet-stream',
-      }), blob.slice(offset, end), (loaded) => { if (onProgress) onProgress(offset + loaded); });
+      }), blob.slice(offset, end), (loaded) => { if (onProgress) onProgress(offset + loaded); }, ctl);
       if (r.status === 204 || r.status === 200) {
         const next = Number(r.getHeader('Upload-Offset'));
         offset = Number.isFinite(next) && next > 0 ? next : end;
@@ -442,6 +445,7 @@ async function sbUploadResumable(path, blob, onProgress, resumeId, bucket) {
       if (r.status === 401 || r.status === 403) throw new Error(`Upload not allowed (${r.status}): ${String(r.text || '').slice(0, 160)}`);
       throw new Error('network');
     } catch (e) {
+      if (ctl && ctl.cancelled) throw new Error('upload-cancelled');
       if (e && e.message && e.message !== 'network') throw e;
       failures += 1;
       if (failures > 12) throw new Error('The connection kept dropping — your recording is saved on this phone, try again with better signal.');
@@ -458,9 +462,9 @@ async function sbUploadResumable(path, blob, onProgress, resumeId, bucket) {
 }
 
 // Resumable first; if that route is not available at all, use the old single-request upload.
-async function sbUploadFast(path, blob, onProgress, resumeId, bucket) {
+async function sbUploadFast(path, blob, onProgress, resumeId, bucket, ctl) {
   try {
-    return await sbUploadResumable(path, blob, onProgress, resumeId, bucket);
+    return await sbUploadResumable(path, blob, onProgress, resumeId, bucket, ctl);
   } catch (err) {
     if (err && /resumable-start-failed/.test(err.message || '')) {
       console.warn('Resumable upload not available, using plain upload:', err.message);

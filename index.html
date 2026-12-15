@@ -224,7 +224,7 @@
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         <div class="pending-upload-text">
           <div id="pending-upload-title">1 recording waiting to upload</div>
-          <div class="pending-upload-sub">Saved on this phone — we'll send it once you're back online.</div>
+          <div class="pending-upload-sub" id="pending-upload-sub">Saved on this phone — we'll send it once you're back online.</div>
         </div>
         <button class="btn btn-primary" id="btn-retry-pending" type="button">Retry Now</button>
       </div>
@@ -414,6 +414,13 @@
             <span id="upload-elapsed">0:00</span>
           </div>
           <div class="upload-detail" id="upload-detail"></div>
+        </div>
+
+        <div class="upload-slow-box" id="upload-slow-box" style="display:none;">
+          <div class="usb-title">Slow connection</div>
+          <p class="usb-text">This is taking longer than usual. You can keep waiting, or send it later when your signal is better. Your recording stays safe on this phone.</p>
+          <button class="btn btn-primary btn-block" id="btn-upload-later" type="button">Upload Later</button>
+          <button class="btn btn-secondary btn-block" id="btn-upload-wait" type="button">Keep Waiting</button>
         </div>
 
         <div id="upload-error-actions" style="display:none;">

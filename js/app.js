@@ -442,8 +442,11 @@ async function init() {
     showScreen('screen-home');
     checkPendingUploads();
   });
-  $('#btn-retry-pending').addEventListener('click', retryOldestPendingUpload);
-  window.addEventListener('online', () => { if (state.role === 'driver') checkPendingUploads(); });
+  $('#btn-upload-later').addEventListener('click', uploadLaterNow);
+  $('#btn-upload-wait').addEventListener('click', keepWaitingUpload);
+  $('#btn-retry-pending').addEventListener('click', () => { state.uploadLater = false; retryOldestPendingUpload(); });
+  // The phone says it just got a connection back: that is the "better signal" we were waiting for.
+  window.addEventListener('online', () => { if (state.role === 'driver') { state.uploadLater = false; checkPendingUploads(); } });
 
   // Only the plain range chips (data-range attribute) use this click-to-select pattern.
   // The date input is its own real, normally-rendered control — see its CSS comment.
@@ -1464,7 +1467,11 @@ async function checkPendingUploads() {
     ? '1 recording waiting to upload'
     : `${items.length} recordings waiting to upload`;
   banner.style.display = 'flex';
-  if (navigator.onLine && !state.silentRetryInFlight) {
+  const sub = $('#pending-upload-sub');
+  if (sub) sub.textContent = state.uploadLater
+    ? "You chose to upload later. It sends by itself when your signal is back, or tap Retry Now."
+    : "Saved on this phone — we'll send it once you're back online.";
+  if (navigator.onLine && !state.silentRetryInFlight && !state.uploadLater) {
     state.silentRetryInFlight = true;
     silentRetryPendingUpload(items[0]).finally(() => { state.silentRetryInFlight = false; });
   }
@@ -1590,7 +1597,9 @@ function formatElapsed(ms) {
 }
 
 let uploadSpeedMark = null;
+let uploadLastFraction = 0;
 function setUploadProgress(fraction, info) {
+  uploadLastFraction = fraction;
   const pct = Math.max(0, Math.min(100, Math.round(fraction * 100)));
   $('#upload-progress-fill').style.width = pct + '%';
   $('#upload-percent').textContent = pct + '%';
@@ -1626,6 +1635,7 @@ function showUploadScreen() {
   $('#upload-progress-wrap').style.display = 'block';
   $('#upload-error-actions').style.display = 'none';
   $('#btn-upload-done').style.display = 'none';
+  hideSlowBox();
   uploadSpeedMark = null;
   if ($('#upload-detail')) $('#upload-detail').textContent = '';
   setUploadProgress(0);
@@ -1637,7 +1647,7 @@ function showUploadScreen() {
 // (fresh recording, or an explicit "Retry Now" tap) and by the silent background retry that
 // runs on app open/regained connectivity. Throws on failure; the queue entry is only removed
 // once the database row is actually confirmed written.
-async function performUpload(p, onProgress) {
+async function performUpload(p, onProgress, ctl) {
   const photoBlobs = [];
   for (const d of p.defectsRaw) {
     const res = await fetch(d.photo);
@@ -1655,7 +1665,7 @@ async function performUpload(p, onProgress) {
     const d = p.defectsRaw[i];
     const blob = photoBlobs[i];
     const photoPath = `${p.fleetCode}/${p.type}/${p.id}/defect-${i}.jpg`;
-    await sbUploadFast(photoPath, blob, report, `${p.id}-d${i}`);
+    await sbUploadFast(photoPath, blob, report, `${p.id}-d${i}`, undefined, ctl);
     uploadedBytes += blob.size;
     report(0);
     defects.push({ id: d.id, t: d.t, x: d.x, y: d.y, photo_path: photoPath });
@@ -1668,9 +1678,10 @@ async function performUpload(p, onProgress) {
     await early.promise; // never rejects: a failure just leaves early.done false
     early.onProgress = null;
     delete PRE.byId[p.id];
-    if (!early.done) await sbUploadFast(videoPath, p.videoBlob, report, `${p.id}-video`); // carries on from where it stopped
+    if (ctl && ctl.cancelled) throw new Error('upload-cancelled');
+    if (!early.done) await sbUploadFast(videoPath, p.videoBlob, report, `${p.id}-video`, undefined, ctl); // carries on from where it stopped
   } else {
-    await sbUploadFast(videoPath, p.videoBlob, report, `${p.id}-video`);
+    await sbUploadFast(videoPath, p.videoBlob, report, `${p.id}-video`, undefined, ctl);
   }
   uploadedBytes += p.videoBlob.size;
   report(0);
@@ -1706,11 +1717,79 @@ async function performUpload(p, onProgress) {
   }
 }
 
+// ---- "Slow connection" prompt ----------------------------------------------------------------
+// If an upload has been running for over a minute and is still under 40%, offer the driver a
+// choice: keep waiting, or stop now and let it upload later (the recording is already saved in
+// the phone's offline queue and the part already sent is kept, so it carries on from there).
+const UPL = { ctl: null, watch: null, nextAskAt: 60000, boxOpen: false };
+const SLOW_AFTER_MS = 60000;
+const SLOW_BELOW = 0.4;
+const SLOW_REASK_MS = 120000;
+
+function hideSlowBox() {
+  UPL.boxOpen = false;
+  const box = $('#upload-slow-box');
+  if (box) box.style.display = 'none';
+}
+
+function startSlowWatch() {
+  stopSlowWatch();
+  UPL.nextAskAt = SLOW_AFTER_MS;
+  UPL.watch = setInterval(() => {
+    if (!uploadStartTime) return;
+    const elapsed = Date.now() - uploadStartTime;
+    if (UPL.boxOpen) {
+      if (uploadLastFraction >= SLOW_BELOW) hideSlowBox(); // it sped up: no need to ask
+      return;
+    }
+    if (elapsed >= UPL.nextAskAt && uploadLastFraction < SLOW_BELOW) {
+      UPL.boxOpen = true;
+      const box = $('#upload-slow-box');
+      if (box) box.style.display = 'block';
+    }
+  }, 2000);
+}
+
+function stopSlowWatch() {
+  clearInterval(UPL.watch);
+  UPL.watch = null;
+  hideSlowBox();
+}
+
+function keepWaitingUpload() {
+  hideSlowBox();
+  UPL.nextAskAt = (uploadStartTime ? Date.now() - uploadStartTime : 0) + SLOW_REASK_MS;
+}
+
+async function uploadLaterNow() {
+  const p = pendingUpload;
+  const ctl = UPL.ctl;
+  if (!p || !ctl) return;
+  // Only stop if the recording is really safe in the offline queue.
+  let saved = false;
+  try { saved = (await queueGetAllPendingUploads()).some((x) => x.id === p.id); } catch (e) { /* ignore */ }
+  if (!saved) {
+    alert("Couldn't save this recording for later, so please keep waiting.");
+    keepWaitingUpload();
+    return;
+  }
+  ctl.cancelled = true;
+  try { if (ctl.xhr) ctl.xhr.abort(); } catch (e) { /* ignore */ }
+  const early = PRE.byId[p.id];
+  if (early) { early.cancelled = true; try { if (early.xhr) early.xhr.abort(); } catch (e) { /* ignore */ } }
+  // runUpload()'s catch sees 'upload-cancelled' and takes the driver home.
+}
+
 async function runUpload() {
   const p = pendingUpload;
   if (!p) return;
+  const ctl = { cancelled: false, xhr: null };
+  UPL.ctl = ctl;
+  startSlowWatch();
   try {
-    await performUpload(p, setUploadProgress);
+    await performUpload(p, setUploadProgress, ctl);
+    stopSlowWatch();
+    UPL.ctl = null;
     checkPendingUploads();
 
     clearInterval(uploadTimerHandle);
@@ -1723,6 +1802,20 @@ async function runUpload() {
     $('#upload-progress-wrap').style.display = 'none';
     $('#btn-upload-done').style.display = 'block';
   } catch (err) {
+    stopSlowWatch();
+    UPL.ctl = null;
+    if (ctl.cancelled) {
+      // Driver chose "Upload Later": it stays in the offline queue; go Home and don't auto-retry
+      // until the phone reports a connection again (or the app is reopened / Retry Now is tapped).
+      console.log('Upload postponed by the driver');
+      clearInterval(uploadTimerHandle);
+      window.onbeforeunload = null;
+      pendingUpload = null;
+      state.uploadLater = true;
+      showScreen('screen-home');
+      checkPendingUploads();
+      return;
+    }
     console.error('Upload failed', err);
     clearInterval(uploadTimerHandle);
     window.onbeforeunload = null;

@@ -1179,3 +1179,13 @@ button:not(:disabled):active, .stat-card:active { opacity: .88; }
 .cvp-shell:fullscreen .cvp-controls, .cvp-shell:-webkit-full-screen .cvp-controls { background: #161a2b; flex: 0 0 auto; }
 .cvp-shell:fullscreen .cvp-time-left, .cvp-shell:-webkit-full-screen .cvp-time-left { color: #fff; }
 .cvp-shell:fullscreen .cvp-seek, .cvp-shell:-webkit-full-screen .cvp-seek { accent-color: #1e9e5a; }
+
+/* ---- Slow-upload prompt (v78) ---- */
+.upload-slow-box {
+  margin-top: 16px; padding: 16px; border-radius: 14px; text-align: center;
+  background: #fff8e6; border: 1px solid #f1d58a; color: #5c4400;
+  animation: ylm-fade-in .25s ease both;
+}
+.upload-slow-box .usb-title { font-weight: 800; font-size: 16px; margin-bottom: 6px; }
+.upload-slow-box .usb-text { margin: 0 0 12px; font-size: 14px; line-height: 1.4; }
+.upload-slow-box .btn + .btn { margin-top: 8px; }

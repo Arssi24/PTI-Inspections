@@ -1189,3 +1189,8 @@ button:not(:disabled):active, .stat-card:active { opacity: .88; }
 .upload-slow-box .usb-title { font-weight: 800; font-size: 16px; margin-bottom: 6px; }
 .upload-slow-box .usb-text { margin: 0 0 12px; font-size: 14px; line-height: 1.4; }
 .upload-slow-box .btn + .btn { margin-top: 8px; }
+
+/* ---- Download all QR codes (v79) ---- */
+.units-dl-all { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; font-weight: 700; }
+.units-dl-all .icon { width: 18px; height: 18px; }
+.units-dl-all:disabled { opacity: .7; cursor: progress; }

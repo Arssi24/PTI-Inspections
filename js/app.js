@@ -378,6 +378,7 @@ async function init() {
   $('#btn-torch').addEventListener('click', toggleLiveTorch);
   $('#drivers-search').addEventListener('input', applyDriversSearch);
   $('#units-search').addEventListener('input', applyUnitsSearch);
+  $('#btn-download-all-qr').addEventListener('click', downloadAllUnitQrs);
   document.querySelectorAll('#units-filter .units-chip').forEach((b) => b.addEventListener('click', () => {
     unitsKind = b.dataset.ukind;
     document.querySelectorAll('#units-filter .units-chip').forEach((x) => x.classList.toggle('active', x === b));
@@ -1991,6 +1992,52 @@ function downloadUnitQr(unit) {
   triggerImageDownload(dataUrl, filename);
 }
 
+// One PNG per unit, each named after the unit number (e.g. 5731.png) — not zipped. Downloads
+// whatever the list is currently showing (all, or the filtered/searched ones).
+function safeQrFileName(unit) {
+  return String(unit).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim() || 'unit';
+}
+
+async function downloadAllUnitQrs() {
+  if (state.qrBulkBusy || !window.QRCode) return;
+  const units = Array.from(document.querySelectorAll('#units-list .unit-row'))
+    .filter((r) => r.style.display !== 'none')
+    .map((r) => r.dataset.unit)
+    .filter(Boolean);
+  if (units.length === 0) return;
+  if (units.length > 1 && !confirm(`Download ${units.length} QR code images, one file per truck/trailer?\n\nYour browser may ask to allow multiple downloads — tap Allow.`)) return;
+  const btn = $('#btn-download-all-qr');
+  const label = $('#download-all-qr-label');
+  state.qrBulkBusy = true;
+  btn.disabled = true;
+  try {
+    const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const toBlob = (canvas) => new Promise((res) => canvas.toBlob(res, 'image/png'));
+    // iPhone/iPad can't save many separate downloads: hand every file to the share sheet at once.
+    if (isIos && navigator.share && navigator.canShare) {
+      const files = [];
+      for (const unit of units) {
+        const blob = await toBlob(buildLabeledQrCanvas(unit, 560));
+        if (blob) files.push(new File([blob], `${safeQrFileName(unit)}.png`, { type: 'image/png' }));
+      }
+      if (navigator.canShare({ files })) {
+        try { await navigator.share({ files, title: 'QR codes' }); } catch (err) { /* cancelled */ }
+        return;
+      }
+    }
+    for (let i = 0; i < units.length; i++) {
+      label.textContent = `Downloading ${i + 1} of ${units.length}…`;
+      const canvas = buildLabeledQrCanvas(units[i], 560);
+      triggerImageDownload(canvas.toDataURL('image/png'), `${safeQrFileName(units[i])}.png`);
+      await new Promise((r) => setTimeout(r, 300)); // give the browser room between files
+    }
+  } finally {
+    state.qrBulkBusy = false;
+    btn.disabled = false;
+    applyUnitsSearch();
+  }
+}
+
 let unitsKind = 'all';
 async function renderUnitsList() {
   const mine = await sbGetUnits(state.fleetCode);
@@ -2011,6 +2058,7 @@ async function renderUnitsList() {
     row.className = 'entry-card unit-row';
     row.dataset.kind = u.kind === 'truck' ? 'truck' : 'trailer';
     row.dataset.search = `${u.unit} ${u.kind === 'truck' ? 'truck' : 'trailer'}`.toLowerCase();
+    row.dataset.unit = u.unit;
     row.innerHTML = `
       <div class="unit-row-left">
         <div class="unit-qr-thumb"></div>
@@ -2054,6 +2102,11 @@ function applyUnitsSearch() {
     row.style.display = match ? '' : 'none';
     if (match) shown += 1;
   });
+  const dlLabel = $('#download-all-qr-label');
+  if (dlLabel && !state.qrBulkBusy) {
+    const filtered = words.length || unitsKind !== 'all';
+    dlLabel.textContent = shown === 0 ? 'Download all QR codes' : (filtered ? `Download these ${shown} QR codes` : `Download all ${shown} QR codes`);
+  }
   let none = list.querySelector('.units-no-match');
   if ((words.length || unitsKind !== 'all') && shown === 0 && list.querySelector('.unit-row')) {
     if (!none) {

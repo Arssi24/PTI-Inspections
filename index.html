@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; media-src 'self' blob: https://*.supabase.co; connect-src 'self' blob: data: https://*.supabase.co wss://*.supabase.co; font-src 'self'; worker-src 'self' blob:; manifest-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <title>YLM Record PTI</title>
@@ -37,7 +37,7 @@
       </div>
 
       <div class="card">
-        <p class="demo-note">Real accounts, backed by Supabase. Fleet managers get a fleet code on sign-up — share it with your drivers so their submissions link to your dashboard.</p>
+        <p class="demo-note">Ask your fleet manager for your login, or for the fleet code if you are creating an account.</p>
 
         <div class="auth-tabs">
           <button class="auth-tab active" data-tab="login" type="button">Log In</button>
@@ -55,7 +55,7 @@
           <label class="field-label" for="signup-password">Password</label>
           <div class="password-field">
             <input class="field" type="password" id="signup-password" placeholder="Choose a password" autocomplete="new-password" />
-            <button class="password-toggle-btn" type="button" title="Show password">
+            <button class="password-toggle-btn" type="button" title="Show password" aria-label="Show password">
               <svg class="icon eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               <svg class="icon eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
             </button>
@@ -63,7 +63,7 @@
           <label class="field-label" for="signup-password-confirm">Repeat password</label>
           <div class="password-field">
             <input class="field" type="password" id="signup-password-confirm" placeholder="Type your password again" autocomplete="new-password" />
-            <button class="password-toggle-btn" type="button" title="Show password">
+            <button class="password-toggle-btn" type="button" title="Show password" aria-label="Show password">
               <svg class="icon eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               <svg class="icon eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
             </button>
@@ -81,12 +81,6 @@
           </div>
 
           <div id="manager-mode-field" style="display:none;">
-            <label class="field-label">Fleet setup</label>
-            <div class="role-toggle">
-              <button class="role-btn manager-mode-btn active" data-mode="join" type="button">Join my fleet</button>
-              <button class="role-btn manager-mode-btn" data-mode="create" type="button">Start a new fleet</button>
-            </div>
-            <p class="field-hint" id="manager-create-hint" style="display:none;">Pick this if you're setting up a brand-new company. A new fleet code and a manager security code are created automatically for you. Give drivers only the fleet code.</p>
             <div id="manager-join-code-field">
               <p class="field-hint">Joining an existing fleet takes <strong>both codes</strong>. Drivers only need the fleet code, so never share the manager security code with them.</p>
               <label class="field-label" for="signup-manager-fleet-code">Fleet code</label>
@@ -112,7 +106,7 @@
           <label class="field-label" for="login-password">Password</label>
           <div class="password-field">
             <input class="field" type="password" id="login-password" placeholder="Your password" autocomplete="current-password" />
-            <button class="password-toggle-btn" type="button" title="Show password">
+            <button class="password-toggle-btn" type="button" title="Show password" aria-label="Show password">
               <svg class="icon eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               <svg class="icon eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
             </button>
@@ -187,7 +181,7 @@
         <label class="field-label" for="new-password">New password</label>
         <div class="password-field">
           <input class="field" type="password" id="new-password" placeholder="At least 6 characters" autocomplete="new-password" />
-          <button class="password-toggle-btn" type="button" title="Show password">
+          <button class="password-toggle-btn" type="button" title="Show password" aria-label="Show password">
             <svg class="icon eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
             <svg class="icon eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
           </button>
@@ -195,7 +189,7 @@
         <label class="field-label" for="new-password-confirm">Repeat new password</label>
         <div class="password-field">
           <input class="field" type="password" id="new-password-confirm" placeholder="Type it again" autocomplete="new-password" />
-          <button class="password-toggle-btn" type="button" title="Show password">
+          <button class="password-toggle-btn" type="button" title="Show password" aria-label="Show password">
             <svg class="icon eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
             <svg class="icon eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
           </button>
@@ -261,7 +255,7 @@
   <section class="screen" id="screen-scan" data-screen>
     <div class="phone-shell dark">
       <header class="top-bar dark">
-        <button class="icon-btn" data-back="screen-home">←</button>
+        <button class="icon-btn" data-back="screen-home" aria-label="Back">←</button>
         <div class="hello" id="scan-title">Scan unit QR code</div>
         <div style="width:32px"></div>
       </header>
@@ -283,7 +277,7 @@
         <label class="field-label">Or pick a unit manually</label>
         <div class="manual-row">
           <div class="combo" id="combo-manual-unit">
-            <input class="field field-inline combo-input" type="text" id="manual-unit" placeholder="Start typing a truck/trailer number…" autocomplete="off" />
+            <input class="field field-inline combo-input" type="text" id="manual-unit" aria-label="Truck or trailer number" placeholder="Start typing a truck/trailer number…" autocomplete="off" />
             <div class="combo-list" id="manual-unit-list"></div>
           </div>
           <button class="btn btn-primary" id="btn-manual-submit">Use</button>
@@ -300,7 +294,7 @@
   <section class="screen" id="screen-record" data-screen>
     <div class="phone-shell">
       <header class="top-bar">
-        <button class="icon-btn" data-back="screen-home" id="btn-record-close">
+        <button class="icon-btn" data-back="screen-home" id="btn-record-close" aria-label="Close">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
         <div class="hello" id="record-title">PTI</div>
@@ -332,6 +326,7 @@
             </button>
           </div>
           <div class="live-record-label" id="live-record-label">Tap to start recording</div>
+          <div class="rec-notice">Video, sound and location are recorded</div>
           <div class="live-torch-hint" id="live-torch-hint" style="display:none;">Need light? Turn on your phone's flashlight from Control Center before recording.</div>
           <button class="live-fallback" id="btn-live-fallback" type="button">Use my Camera app instead</button>
         </div>
@@ -404,7 +399,7 @@
         <div class="upload-icon" id="upload-icon">
           <svg class="icon upload-spinner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-9-9"/></svg>
         </div>
-        <h2 id="upload-title">Uploading…</h2>
+        <h2 id="upload-title" aria-live="polite">Uploading…</h2>
         <p class="upload-sub" id="upload-sub">Keep this screen open until it finishes — closing early can lose the upload.</p>
 
         <div class="upload-progress-wrap" id="upload-progress-wrap">
@@ -416,7 +411,7 @@
           <div class="upload-detail" id="upload-detail"></div>
         </div>
 
-        <div class="upload-slow-box" id="upload-slow-box" style="display:none;">
+        <div class="upload-slow-box" id="upload-slow-box" role="alert" style="display:none;">
           <div class="usb-title">Slow connection</div>
           <p class="usb-text">This is taking longer than usual. You can keep waiting, or send it later when your signal is better. Your recording stays safe on this phone.</p>
           <button class="btn btn-primary btn-block" id="btn-upload-later" type="button">Upload Later</button>
@@ -438,7 +433,7 @@
   <section class="screen" id="screen-history" data-screen>
     <div class="phone-shell">
       <header class="top-bar">
-        <button class="icon-btn" data-back="screen-home">←</button>
+        <button class="icon-btn" data-back="screen-home" aria-label="Back">←</button>
         <div class="hello">My History</div>
         <div style="width:32px"></div>
       </header>
@@ -450,7 +445,7 @@
   <section class="screen" id="screen-baseline" data-screen>
     <div class="phone-shell">
       <header class="top-bar">
-        <button class="icon-btn" data-back="screen-home">←</button>
+        <button class="icon-btn" data-back="screen-home" aria-label="Back">←</button>
         <div class="hello">Assigned Truck Video</div>
         <div style="width:32px"></div>
       </header>
@@ -459,7 +454,7 @@
       <div class="baseline-section-title">Your truck</div>
       <div id="baseline-mine" class="entry-list"></div>
       <div class="baseline-section-title">Find another truck or trailer</div>
-      <input class="field" id="baseline-search" placeholder="Type a truck or trailer number" autocomplete="off" />
+      <input class="field" id="baseline-search" aria-label="Search truck or driver" placeholder="Type a truck or trailer number" autocomplete="off" />
       <div id="baseline-list" class="entry-list"></div>
     </div>
   </section>
@@ -528,7 +523,7 @@
         <div class="dash-stats" id="dash-stats"></div>
 
         <div class="drivers-search">
-          <input class="field" type="search" id="dash-search" placeholder="Search truck, driver or date" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
+          <input class="field" type="search" id="dash-search" aria-label="Search truck, driver or date" placeholder="Search truck, driver or date" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
         </div>
 
         <div class="dash-filters">
@@ -548,11 +543,11 @@
             <button type="button" class="range-clear" id="filter-range-clear" style="display:none;">Clear</button>
           </div>
           <div class="combo" id="combo-unit">
-            <input type="text" class="field field-inline combo-input" id="filter-unit-input" placeholder="All Trucks &amp; Trailers" autocomplete="off" />
+            <input type="text" class="field field-inline combo-input" id="filter-unit-input" aria-label="Filter by truck or trailer" placeholder="All Trucks &amp; Trailers" autocomplete="off" />
             <div class="combo-list" id="filter-unit-list"></div>
           </div>
           <div class="combo" id="combo-driver">
-            <input type="text" class="field field-inline combo-input" id="filter-driver-input" placeholder="All Drivers" autocomplete="off" />
+            <input type="text" class="field field-inline combo-input" id="filter-driver-input" aria-label="Filter by driver" placeholder="All Drivers" autocomplete="off" />
             <div class="combo-list" id="filter-driver-list"></div>
           </div>
           <div class="filter-group" id="dh-chips" style="display:none;">
@@ -594,7 +589,7 @@
             <button type="button" class="units-chip" data-ukind="trailer">Trailers <span class="units-chip-n" id="units-n-trailer">0</span></button>
           </div>
           <div class="drivers-search">
-            <input class="field" type="search" id="units-search" placeholder="Search trucks & trailers" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
+            <input class="field" type="search" id="units-search" aria-label="Search trucks and trailers" placeholder="Search trucks & trailers" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
           </div>
           <button type="button" class="btn btn-secondary units-dl-all" id="btn-download-all-qr">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -616,7 +611,7 @@
             <svg class="icon people-bar-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
           <div class="drivers-search">
-            <input class="field" type="search" id="drivers-search" placeholder="Search driver or truck" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
+            <input class="field" type="search" id="drivers-search" aria-label="Search driver or truck" placeholder="Search driver or truck" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
           </div>
         </div>
         <div id="drivers-body" class="people-body">
@@ -666,7 +661,7 @@
           <strong>Assigned Truck Video</strong> — the first video of each truck or trailer, recorded by a driver (scan the QR, record, upload) before the unit is used.
           The first one for a unit is kept <strong>forever</strong>: it is never auto-deleted and nobody can delete or replace it.
         </div>
-        <input class="field" id="assigned-search" placeholder="Search a truck, trailer or driver" autocomplete="off" />
+        <input class="field" id="assigned-search" aria-label="Search assigned truck videos" placeholder="Search a truck, trailer or driver" autocomplete="off" />
         <div class="entry-list" id="assigned-list"></div>
         <button type="button" class="btn btn-secondary drvwin-more" id="assigned-more" style="display:none;">Show more</button>
       </div>
@@ -763,5 +758,6 @@
   <script src="js/liveRecorder.js"></script>
 <script src="js/app.js"></script>
 <script src="js/features.js"></script>
+<script src="js/access.js"></script>
 </body>
 </html>

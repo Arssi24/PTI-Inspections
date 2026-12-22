@@ -92,7 +92,7 @@ function initCustomVideoPlayer(video, opts) {
       ${playBtnHtml}
       <span class="cvp-time cvp-time-left">0:00 / 0:00</span>
       <button class="cvp-btn cvp-skip cvp-back" type="button" title="Back 15 seconds">−15s</button>
-      <div class="cvp-seekwrap"><input type="range" class="cvp-seek" min="0" max="1000" value="0" step="1" /><div class="cvp-ticks"></div></div>
+      <div class="cvp-seekwrap"><input type="range" class="cvp-seek" aria-label="Video position" min="0" max="1000" value="0" step="1" /><div class="cvp-ticks"></div></div>
       <button class="cvp-btn cvp-skip cvp-fwd" type="button" title="Forward 15 seconds">+15s</button>
       <button class="cvp-btn cvp-fs" type="button" title="Full screen">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
@@ -102,7 +102,7 @@ function initCustomVideoPlayer(video, opts) {
     bar.innerHTML = `
       ${playBtnHtml}
       <button class="cvp-btn cvp-skip cvp-back" type="button" title="Back 15 seconds">−15s</button>
-      <div class="cvp-seekwrap"><input type="range" class="cvp-seek" min="0" max="1000" value="0" step="1" /><div class="cvp-ticks"></div></div>
+      <div class="cvp-seekwrap"><input type="range" class="cvp-seek" aria-label="Video position" min="0" max="1000" value="0" step="1" /><div class="cvp-ticks"></div></div>
       <button class="cvp-btn cvp-skip cvp-fwd" type="button" title="Forward 15 seconds">+15s</button>
       <span class="cvp-time">0:00 / 0:00</span>
     `;
@@ -310,15 +310,6 @@ async function init() {
     });
   });
 
-  $$('.manager-mode-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      $$('.manager-mode-btn').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      state.managerSignupMode = btn.dataset.mode;
-      $('#manager-create-hint').style.display = state.managerSignupMode === 'create' ? 'block' : 'none';
-      $('#manager-join-code-field').style.display = state.managerSignupMode === 'join' ? 'block' : 'none';
-    });
-  });
 
   $$('#panel-units .role-toggle .kind-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1450,12 +1441,19 @@ let uploadTimerHandle = null;
 // switching screens. (Earlier version of this jumped straight to the full-screen upload
 // view, which meant opening the app could suddenly hijack into a slow/stuck upload attempt
 // instead of just showing Home — exactly what looked like "the app is slow to open.")
+// Shared phones: a recording waiting to upload is only ever sent by the driver who made it,
+// otherwise it would be saved under whoever happens to be logged in now.
+function isMyUpload(r) {
+  if (r.userId) return r.userId === state.userId;
+  return !r.driverEmail || r.driverEmail === state.driverEmail; // saved before this check existed
+}
+
 async function checkPendingUploads() {
   const banner = $('#pending-upload-banner');
   if (!banner) return;
   let items = [];
   try {
-    items = await queueGetAllPendingUploads();
+    items = (await queueGetAllPendingUploads()).filter(isMyUpload);
   } catch (err) {
     console.error('Could not read offline upload queue', err);
     return;
@@ -1498,7 +1496,7 @@ async function silentRetryPendingUpload(record) {
 async function retryOldestPendingUpload() {
   let items = [];
   try {
-    items = await queueGetAllPendingUploads();
+    items = (await queueGetAllPendingUploads()).filter(isMyUpload);
   } catch (err) {
     console.error('Could not read offline upload queue', err);
     return;
@@ -1573,6 +1571,7 @@ async function onSaveUpload() {
     driverName: state.driverName,
     driverEmail: state.driverEmail,
     driverPhone: state.driverPhone,
+    userId: state.userId,
     fleetCode: state.fleetCode,
     location: state.currentLocation,
     durationSec: Math.round(state.finalDurationSec),
@@ -2815,7 +2814,7 @@ function inRange(ts, range) {
 // Inspections (video + defect photos) older than this are deleted automatically the first
 // time a manager opens the dashboard each day. Same delete path as the manual Delete button.
 // Assigned Truck Videos (type BASELINE) are skipped here and kept forever.
-const RETENTION_DAYS = 90; // 3 months
+const RETENTION_DAYS = 93; // a full 3 calendar months (DOT keeps inspection reports 3 months)
 const PURGE_BATCH_LIMIT = 40;
 
 async function purgeExpiredInspections(all) {
@@ -2997,15 +2996,17 @@ async function renderEntryCard(r, showDriver) {
   const whenDate = whenDateObj.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   const whenTime = whenDateObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
-  const locationHtml = (r.lat != null && r.lng != null)
-    ? `<a href="https://www.google.com/maps?q=${r.lat},${r.lng}" target="_blank" rel="noopener">Open in Maps</a><div class="ei-sub">${r.lat.toFixed(4)}, ${r.lng.toFixed(4)}</div>`
+  const lat = Number(r.lat);
+  const lng = Number(r.lng);
+  const locationHtml = (r.lat != null && r.lng != null && Number.isFinite(lat) && Number.isFinite(lng))
+    ? `<a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener">Open in Maps</a><div class="ei-sub">${lat.toFixed(4)}, ${lng.toFixed(4)}</div>`
     : 'Not recorded';
 
   // Photo/video links are only requested when a card is actually opened (see hydrateCardMedia),
   // so a long list no longer fires hundreds of requests the moment it appears.
   let photosHtml = '';
   if (hasDefects) {
-    photosHtml = `<div class="entry-photos">${r.defects.map((d) => `<img data-path="${escapeHtml(d.photo_path || '')}" alt="Flagged defect" title="Flagged at ${fmtTime(d.t)}" />`).join('')}</div>`;
+    photosHtml = `<div class="entry-photos">${r.defects.map((d) => `<img data-path="${escapeHtml(d.photo_path || '')}" alt="Flagged defect" title="Flagged at ${fmtTime(Number(d.t) || 0)}" />`).join('')}</div>`;
   }
 
   const videoUrl = r.video_path || null; // path for now; turned into a signed link on open
@@ -3024,7 +3025,7 @@ async function renderEntryCard(r, showDriver) {
     : '<div class="entry-detail-row">Video unavailable.</div>';
 
   const downloadHtml = videoUrl ? `<div class="entry-video-actions">
-           <button class="entry-download-btn" data-video-path="${escapeHtml(r.video_path || '')}" data-video-name="${unit}-${r.type}-${r.id}.${(r.video_path || '').includes('.mp4') ? 'mp4' : 'webm'}" type="button">
+           <button class="entry-download-btn" data-video-path="${escapeHtml(r.video_path || '')}" data-video-name="${unit}-${escapeHtml(r.type)}-${escapeHtml(r.id)}.${(r.video_path || '').includes('.mp4') ? 'mp4' : 'webm'}" type="button">
              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
              Download video
            </button>
@@ -3033,7 +3034,7 @@ async function renderEntryCard(r, showDriver) {
   card.innerHTML = `
     <div class="entry-top">
       <div style="display:flex; align-items:center; gap:10px;">
-        <span class="entry-type ${r.type}">${typeLabel(r.type)}</span>
+        <span class="entry-type ${escapeHtml(r.type)}">${escapeHtml(typeLabel(r.type))}</span>
         <span class="entry-unit">${unit}</span>
       </div>
       <div style="font-size:12.5px; color:var(--text-mute);">${fmtWhen(createdAtMs)}</div>
@@ -3050,7 +3051,7 @@ async function renderEntryCard(r, showDriver) {
       <div class="entry-info">
         <div class="ei-head">
           <span class="ei-unit">${unit}</span>
-          <span class="entry-type ${r.type}">${typeLabel(r.type)}</span>
+          <span class="entry-type ${escapeHtml(r.type)}">${escapeHtml(typeLabel(r.type))}</span>
           ${r.duration_sec ? `<span class="ei-len">${fmtTime(r.duration_sec)} video</span>` : ''}
         </div>
         <div class="ei-grid">
@@ -3061,7 +3062,7 @@ async function renderEntryCard(r, showDriver) {
             <div class="ei-sub">${driverEmail ? `<a href="mailto:${driverEmail}">${driverEmail}</a>` : ''}${driverEmail && driverPhone ? ' · ' : ''}${driverPhone ? `<a href="tel:${driverPhone}">${driverPhone}</a>` : ''}</div></div>` : ''}
           <div class="ei-item ${showDriver ? 'ei-w2' : 'ei-w4'}"><div class="ei-label">Location</div><div class="ei-value ei-loc">${locationHtml}</div></div>
         </div>
-        ${hasDefects ? `<div class="mark-chips mark-chips-mgr"><span class="mark-chips-label">Driver flagged:</span>${r.defects.map((d) => `<span class="mark-chip"><button type="button" class="mark-chip-go" data-t="${d.t}">&#9873; ${fmtTime(d.t)}</button></span>`).join('')}</div>` : ''}
+        ${hasDefects ? `<div class="mark-chips mark-chips-mgr"><span class="mark-chips-label">Driver flagged:</span>${r.defects.map((d) => `<span class="mark-chip"><button type="button" class="mark-chip-go" data-t="${Number(d.t) || 0}">&#9873; ${fmtTime(Number(d.t) || 0)}</button></span>`).join('')}</div>` : ''}
         ${photosHtml ? `<div class="ei-label ei-photos-label">Flagged photos</div>${photosHtml}` : ''}
         ${downloadHtml}
         ${state.role === 'manager' && r.type !== 'BASELINE' ? `

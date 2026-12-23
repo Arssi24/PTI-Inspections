@@ -34,7 +34,7 @@ const state = {
   finalDurationSec: 0,
   dashSection: 'pti',
   driversFilter: 'all',
-  dashRange: 'all',
+  dashRange: 'today',
   dashFrom: '',
   dashTo: '',
   dashDriver: '',
@@ -890,9 +890,9 @@ async function loginAs(profile) {
     state.dashUnit = '';
     state.dashType = '';
     state.dashSearch = '';
-    state.dashRange = 'all';
+    state.dashRange = 'today';
     clearDateRangeInputs();
-    $$('#filter-time .chip').forEach((c) => c.classList.toggle('active', c.dataset.range === 'all'));
+    $$('#filter-time .chip').forEach((c) => c.classList.toggle('active', c.dataset.range === 'today'));
     $('#dash-search').value = '';
     $('#filter-driver-input').value = '';
     $('#filter-unit-input').value = '';
@@ -2581,7 +2581,7 @@ function setDashSection(sec) {
   const sel = $('#filter-type'); if (sel) sel.value = '';
 }
 
-function switchDashTab(panel) {
+function switchDashTab(panel, range) {
   try { localStorage.setItem('ylm.dashTab', panel); } catch (e) { /* ignore */ }
   $$('.dash-tab').forEach((t) => t.classList.toggle('active', t.dataset.panel === panel));
   const panelId = panel === 'drophook' ? 'inspections' : panel; // PTIs and Drop & Hook share one list view
@@ -2597,10 +2597,11 @@ function switchDashTab(panel) {
   if (panel === 'units') renderUnitsList();
   if (panel === 'inspections' || panel === 'drophook') {
     setDashSection(panel === 'drophook' ? 'dh' : 'pti');
-    // Always open on "All" (not whatever time filter was left on last visit).
-    state.dashRange = 'all';
+    // Always open on "Today" (not whatever time filter was left on last visit), unless the
+    // caller asks for another range, e.g. a tap on something older than today.
+    state.dashRange = range || 'today';
     clearDateRangeInputs();
-    $$('#filter-time .chip').forEach((c) => c.classList.toggle('active', c.dataset.range === 'all'));
+    $$('#filter-time .chip').forEach((c) => c.classList.toggle('active', c.dataset.range === state.dashRange));
     renderDashboard();
   }
   if (panel === 'drivers') renderDriversList();
@@ -2652,9 +2653,9 @@ async function renderOverview() {
     <button class="stat-card" type="button" data-go="drivers"><div class="stat-num">${counts.green}<span class="stat-of"> / ${drivers.length}</span></div><div class="stat-label">Drivers done with PTI</div></button>
     <button class="stat-card red" type="button" data-go="drivers"><div class="stat-num">${counts.red}</div><div class="stat-label">Missing PTI</div></button>
     <button class="stat-card orange" type="button" data-go="inspections"><div class="stat-num">${flaggedToday}</div><div class="stat-label">Flagged today</div></button>
-    <button class="stat-card" type="button" data-go="inspections"><div class="stat-num">${state.ovTotal != null ? state.ovTotal : all.length}</div><div class="stat-label">Total on record</div></button>
+    <button class="stat-card" type="button" data-go="inspections" data-range="all"><div class="stat-num">${state.ovTotal != null ? state.ovTotal : all.length}</div><div class="stat-label">Total on record</div></button>
   `;
-  statsEl.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => switchDashTab(b.dataset.go)));
+  statsEl.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => switchDashTab(b.dataset.go, b.dataset.range)));
 
   if (drivers.length === 0) {
     attEl.innerHTML = '<div class="ov-empty">No drivers yet. Use <strong>Add Driver</strong> in the menu to create one.</div>';
@@ -2673,11 +2674,11 @@ async function renderOverview() {
     latestEl.innerHTML = '<div class="ov-empty">No inspections yet.</div>';
   } else {
     latestEl.innerHTML = all.slice(0, 7).map((r) => `
-      <div class="ov-row clickable" data-go="${r.type === 'PTI' ? 'inspections' : 'drophook'}">
+      <div class="ov-row clickable" data-go="${r.type === 'PTI' ? 'inspections' : 'drophook'}" data-range="${new Date(r.created_at) >= startOfToday ? 'today' : 'all'}">
         <span class="entry-type ${escapeHtml(r.type)}">${escapeHtml(r.type)}</span>
         <div class="ov-row-main"><div class="ov-row-title">${escapeHtml(r.unit)} · ${escapeHtml(r.driver_name)}</div><div class="ov-row-sub">${escapeHtml(fmtWhen(new Date(r.created_at).getTime()))}${r.defects && r.defects.length ? ` · ${r.defects.length} flagged` : ''}</div></div>
       </div>`).join('');
-    latestEl.querySelectorAll('[data-go]').forEach((r) => r.addEventListener('click', () => switchDashTab(r.dataset.go)));
+    latestEl.querySelectorAll('[data-go]').forEach((r) => r.addEventListener('click', () => switchDashTab(r.dataset.go, r.dataset.range)));
   }
 }
 

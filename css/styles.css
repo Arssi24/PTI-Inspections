@@ -1207,3 +1207,11 @@ button:not(:disabled):active, .stat-card:active { opacity: .88; }
 .notice-card h2 { margin: 0 0 10px; font-size: 20px; }
 .notice-card ul { margin: 0 0 12px; padding-left: 20px; line-height: 1.55; font-size: 15px; }
 .notice-card p { font-size: 13.5px; margin: 0 0 14px; }
+
+/* phones: the number boxes on Inspections sit in one small row instead of four big ones */
+@media (max-width: 720px) {
+  .frozen-top .dash-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .frozen-top .stat-card { padding: 6px 3px; text-align: center; border-radius: 10px; }
+  .frozen-top .stat-num { font-size: 17px; }
+  .frozen-top .stat-label { font-size: 10.5px; line-height: 1.2; }
+}
